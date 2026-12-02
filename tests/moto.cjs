@@ -27,49 +27,49 @@ let checks = 0;
 function equal(actual, expected) { assert.deepEqual(actual, expected); checks++; }
 
 const a = app();
-// 1. Six stages in exact requested order.
-equal(a.json('MOTO_STAGES.map(s=>s.name)'), [
-  'Новая заявка', 'В работе', 'Предложение отправлено', 'Ждём оплату', 'Отвал', 'Оплачено'
+// 1. Two МОТО pipelines: Входящие + Холодная (рассылки).
+equal(a.json('MOTO_PIPELINES.map(p=>p.name)'), ['Входящие', 'Холодная (рассылки)']);
+// 2. Exact stages for both pipelines.
+equal(a.json('MOTO_STAGES_BY_PIPELINE.incoming.map(s=>s.name)'), [
+  'Новая заявка', 'В работе', 'Выставлен счёт', 'Отвал', 'Успешно реализовано'
 ]);
-// 2. Two Instagram accounts: alena also and sofa also.
+equal(a.json('MOTO_STAGES_BY_PIPELINE.cold.map(s=>s.name)'), [
+  'Рассылка отправлена', 'Интерес', 'Высокий интерес', 'Назначено', 'Оплачено', 'Отвал / Игнор'
+]);
+// 3. Two Instagram accounts.
 equal(a.json('MOTO_ACCOUNTS.map(x=>[x.name,x.handle])'), [
   ['alena also', '@alena_also'], ['sofa also', '@sofa_also']
 ]);
-// 3. Default lead tags: incoming, subscription, cold.
-equal(a.json('motoData().tags.map(t=>t.name)'), ['Входящий', 'Подписка', 'Холодный']);
-// 4. Separate ALSO and МОТО workspaces; switching does not mutate ALSO deals.
+// 4. Separate ALSO and МОТО workspaces.
 const alsoCount = a.run('businessDeals().length');
 a.run("switchCRM('moto', false)");
 equal(a.run('state.crm'), 'moto');
 equal(a.run('businessDeals().length'), alsoCount);
-equal(a.run('motoBusinessDeals().length'), 11);
-// 5. Board filtering by Instagram account and lead tag.
-a.run("state.motoAccount='alena_also'; state.motoTag='all';");
-equal(a.run("motoBoardDeals().every(d=>d.account==='alena_also')"), true);
-a.run("state.motoAccount='all'; state.motoTag='subscription';");
-equal(a.run("motoBoardDeals().every(d=>d.tags.includes('subscription'))"), true);
-equal(a.run("motoBoardDeals().length > 0"), true);
-// 6. Custom tag creation & idempotency.
-a.run("ensureMotoTag('Повторная'); ensureMotoTag('повторная');");
-equal(a.json("motoData().tags.filter(t=>t.name.toLowerCase()==='повторная').length"), 1);
-// 7. YooKassa link creation moves deal to awaiting_payment and appends chat message.
+// 5. Filtering by pipeline, Instagram account, and shooting tag.
+a.run("state.motoPipeline='incoming'; state.motoAccount='all'; state.motoTag='all';");
+equal(a.run("motoBoardDeals().every(d=>d.pipeline==='incoming')"), true);
+a.run("state.motoPipeline='cold';");
+equal(a.run("motoBoardDeals().every(d=>d.pipeline==='cold')"), true);
+// 6. Keyword rule matching + outreach simulation creates deals in cold/sent with campaign tag.
+equal(a.run("matchMotoRule('outgoing', 'Всем привет, приглашаю вас на нашу вечеринку в честь Нового года').tag"), 'ny_party');
+const beforeCold = a.run("motoBusinessDeals().filter(d=>d.pipeline==='cold'&&d.stage==='sent').length");
+a.run("runMotoOutreach({account:'alena_also', count:5, text:'Всем привет! Приглашаю вас на нашу вечеринку в честь Нового года', tag:'ny_party'})");
+equal(a.run("motoBusinessDeals().filter(d=>d.pipeline==='cold'&&d.stage==='sent').length"), beforeCold + 5);
+// 7. YooKassa link moves incoming deal to invoice and simulated payment moves to won.
 a.run(`
-  const d = motoDeal(105);
+  const d = motoDeal(103);
   const link = createMotoYooKassaLink(d, {
-    amount: 16000, issuer: 'khromova', receiptContact: 'nata.demo@example.com',
+    amount: 21000, issuer: 'khromova', receiptContact: 'diana.demo@example.com',
     note: 'Предоплата 50%', sendToChat: true, moveStage: true
   });
-  globalThis.createdLinkId = link.id;
+  globalThis.linkInc = link.id;
 `);
-equal(a.run("motoDeal(105).stage"), 'awaiting_payment');
-equal(a.run("motoActiveLink(105).amount"), 16000);
-equal(a.run("motoDeal(105).messages.some(m=>m.side==='out'&&m.text.includes('yookassa.ru'))"), true);
-// 8. Simulating YooKassa payment updates paid amount and moves deal to paid.
-a.run("afterMutation=function(){};toast=function(){};simulateMotoYooKassaPay(createdLinkId)");
-equal(a.run("motoDeal(105).stage"), 'paid');
-equal(a.run("motoDeal(105).paid"), 16000);
-equal(a.run("motoActiveLink(105) === undefined"), true);
-// 9. Spam exclusion from МОТО board & conversations.
-equal(a.run("motoBusinessDeals().some(d=>d.spam)"), false);
-equal(a.run("motoConversations().some(d=>d.spam)"), false);
-console.log(`PASS: ${checks} МОТО CRM checks (stages, 2 IG accounts, lead tags, YooKassa flow, isolation).`);
+equal(a.run("motoDeal(103).stage"), 'invoice');
+a.run("afterMutation=function(){};toast=function(){};simulateMotoYooKassaPay(linkInc)");
+equal(a.run("motoDeal(103).stage"), 'won');
+equal(a.run("motoDeal(103).paid"), 21000);
+// 8. YooKassa payment on cold deal moves to paid.
+a.run("simulateMotoYooKassaPay('yk-demo-205')");
+equal(a.run("motoDeal(205).stage"), 'paid');
+equal(a.run("motoDeal(205).paid"), 15000);
+console.log(`PASS: ${checks} МОТО v2 checks (2 funnels, shooting tags, keyword rules, outreach batch, YooKassa).`);

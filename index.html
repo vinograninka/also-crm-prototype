@@ -279,6 +279,7 @@
   .tag-inline-form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:10px;background:#ffffff9e;color:var(--ink)}
   html[data-design] .tag-inline-form input{background:var(--design-field);border-color:var(--design-border)}
   @media(max-width:760px){.yk-shops-grid{grid-template-columns:1fr}.yk-card-head{flex-wrap:wrap}.board-toolbar>.segmented button{padding:8px 5px;gap:5px;font-size:9px}}
+  .analytics-grid>*,.settings-grid>*{min-width:0}
   @media(max-width:1100px){.chat-head{flex-wrap:wrap}}
 
 </style>
@@ -373,7 +374,7 @@
   let mediaDBPromise;
   const REASONS=['Цена выше ожиданий','Выбрали конкурента','Не подошли условия','Не подошла локация','Ищет другую модель','Игнор / не выходит на связь'];
   const NAV=[{id:'board',name:'Продажи',icon:'board'},{id:'inbox',name:'Чаты',icon:'chat'},{id:'clients',name:'Клиенты',icon:'users'},{id:'documents',name:'Документы',icon:'document'},{id:'analytics',name:'Аналитика',icon:'chart'}];
-  const MOTO_NAV=[{id:'board',name:'Воронка',icon:'board'},{id:'inbox',name:'Инста-чаты',icon:'instagram'},{id:'clients',name:'Клиенты',icon:'users'},{id:'payments',name:'ЮKassa',icon:'wallet'},{id:'analytics',name:'Аналитика',icon:'chart'}];
+  const MOTO_NAV=[{id:'board',name:'Воронки',icon:'board'},{id:'inbox',name:'Инста-чаты',icon:'instagram'},{id:'clients',name:'Клиенты',icon:'users'},{id:'payments',name:'ЮKassa',icon:'wallet'},{id:'analytics',name:'Аналитика',icon:'chart'}];
   const MOTO_ACCOUNTS=[
     {id:'alena_also',name:'alena also',handle:'@alena_also',owner:'Алёна',issuer:'khromova',dot:'#b85d79'},
     {id:'sofa_also',name:'sofa also',handle:'@sofa_also',owner:'Софья',issuer:'bobrova',dot:'#6379a6'}
@@ -382,27 +383,54 @@
     {id:'khromova',name:'ИП Лобова (Хромова) Алёна Сергеевна',short:'ИП Хромова А. С.',shopId:'shop-alena-demo'},
     {id:'bobrova',name:'ИП Боброва Софья Андреевна',short:'ИП Боброва С. А.',shopId:'shop-sofa-demo'}
   ];
-  const MOTO_STAGES=[
-    {id:'new',name:'Новая заявка',color:'#bc91a5'},
-    {id:'work',name:'В работе',color:'#a26080'},
-    {id:'proposal',name:'Предложение отправлено',color:'#8f3d61'},
-    {id:'awaiting_payment',name:'Ждём оплату',color:'#b88438'},
-    {id:'lost',name:'Отвал',color:'#bc6b7c'},
-    {id:'paid',name:'Оплачено',color:'#5e8f77'}
+  const MOTO_PIPELINES=[
+    {id:'incoming',name:'Входящие',description:'Новая сделка создаётся по факту входящего сообщения клиента. Ставим тег вида съёмки и ведём к оплате.'},
+    {id:'cold',name:'Холодная (рассылки)',description:'Исходящая рассылка менеджера из @alena_also / @sofa_also автоматически создаёт сделки на этапе «Рассылка отправлена».'}
   ];
+  const MOTO_STAGES_BY_PIPELINE={
+    incoming:[
+      {id:'new',name:'Новая заявка',color:'#bc91a5'},
+      {id:'work',name:'В работе',color:'#a26080'},
+      {id:'invoice',name:'Выставлен счёт',color:'#b88438'},
+      {id:'lost',name:'Отвал',color:'#bc6b7c'},
+      {id:'won',name:'Успешно реализовано',color:'#5e8f77'}
+    ],
+    cold:[
+      {id:'sent',name:'Рассылка отправлена',color:'#94789c'},
+      {id:'interest',name:'Интерес',color:'#a26080'},
+      {id:'hot',name:'Высокий интерес',color:'#8f3d61'},
+      {id:'scheduled',name:'Назначено',color:'#b88438'},
+      {id:'paid',name:'Оплачено',color:'#5e8f77'},
+      {id:'lost',name:'Отвал / Игнор',color:'#bc6b7c'}
+    ]
+  };
+  const MOTO_STAGES=MOTO_STAGES_BY_PIPELINE.incoming;
   const MOTO_DEFAULT_TAGS=[
-    {id:'incoming',name:'Входящий',kind:'incoming',hint:'Написал сам в Директ'},
-    {id:'subscription',name:'Подписка',kind:'subscription',hint:'Подписался или откликнулся на сторис/Reels'},
-    {id:'cold',name:'Холодный',kind:'cold',hint:'Исходящее касание или давний интерес'}
+    {id:'portrait',name:'Портретная',kind:'incoming',scope:'incoming',hint:'Индивидуальная клиентская съёмка'},
+    {id:'brand',name:'Личный бренд',kind:'subscription',scope:'incoming',hint:'Контент-съёмка для эксперта / блога'},
+    {id:'lovestory',name:'Love Story',kind:'custom',scope:'incoming',hint:'Парная съёмка'},
+    {id:'family',name:'Семейная',kind:'incoming',scope:'incoming',hint:'Семейная съёмка в студии или на локации'},
+    {id:'reels',name:'Reels + фото',kind:'subscription',scope:'incoming',hint:'Съёмка с короткими роликами'},
+    {id:'cert',name:'Сертификат',kind:'custom',scope:'incoming',hint:'Подарочный сертификат на съёмку'},
+    {id:'ny_party',name:'Новогодняя вечеринка',kind:'cold',scope:'cold',hint:'Рассылка приглашений на новогоднюю вечеринку'},
+    {id:'winter_offer',name:'Зимний оффер',kind:'cold',scope:'cold',hint:'Рассылка свободных окон и спецпредложения'}
+  ];
+  const MOTO_DEFAULT_RULES=[
+    {id:'rule-ny',direction:'outgoing',keyword:'вечеринку',pipeline:'cold',stage:'sent',tag:'ny_party',active:true,note:'Исходящая рассылка с приглашением на вечеринку → «Холодная» / «Рассылка отправлена»'},
+    {id:'rule-winter',direction:'outgoing',keyword:'зимнее окно',pipeline:'cold',stage:'sent',tag:'winter_offer',active:true,note:'Исходящая рассылка про свободные даты → «Холодная» / «Рассылка отправлена»'},
+    {id:'rule-brand',direction:'incoming',keyword:'бренд',pipeline:'incoming',stage:'new',tag:'brand',active:true,note:'Входящее со словом «бренд» → «Входящие» + тег «Личный бренд»'},
+    {id:'rule-reels',direction:'incoming',keyword:'рилс',pipeline:'incoming',stage:'new',tag:'reels',active:true,note:'Входящее со словом «рилс» → «Входящие» + тег «Reels + фото»'},
+    {id:'rule-love',direction:'incoming',keyword:'love story',pipeline:'incoming',stage:'new',tag:'lovestory',active:true,note:'Входящее про Love Story → «Входящие» + тег «Love Story»'}
   ];
   const MOTO_REASONS=['Не подошла цена','Не подошли даты','Выбрали другого фотографа','Отложили съёмку','Игнор / не выходит на связь'];
   const MOTO_PACKAGES=[
-    {id:'individual',name:'Индивидуальная съёмка · 1 час',price:22000},
+    {id:'individual',name:'Индивидуальная портретная съёмка · 1 час',price:22000},
     {id:'reels',name:'Индивидуальная съёмка + Reels',price:32000},
     {id:'lovestory',name:'Love Story / Парная съёмка',price:28000},
     {id:'family',name:'Семейная съёмка в студии',price:35000},
     {id:'brand',name:'Контент для личного бренда · 2 часа',price:42000},
-    {id:'cert',name:'Подарочный сертификат МОТО',price:25000}
+    {id:'cert',name:'Подарочный сертификат МОТО',price:25000},
+    {id:'ny_party',name:'Новогодняя вечеринка МОТО · билет / съёмка',price:15000}
   ];
   const seedClients=[
     {id:1,name:'Мария Орлова',brand:'Verdi Atelier',handle:'@maria_verdi',segment:'new',phone:'+7 (000) 000-01-01'},
@@ -457,7 +485,7 @@
   function makeSeed(){return {version:1,clients:JSON.parse(JSON.stringify(seedClients)),deals:seedDeals.map(function(d){return Object.assign({},JSON.parse(JSON.stringify(d)),{messages:seedMessages(d)});}),documents:[{id:1,type:'invoice',dealId:6,number:'СЧ-1046',status:'Подготовлен',date:TODAY},{id:2,type:'contract',dealId:6,number:'ДГ-1046',status:'Черновик',date:TODAY},{id:3,type:'invoice',dealId:8,number:'СЧ-1048',status:'Частично оплачен',date:'2026-11-02'},{id:4,type:'contract',dealId:9,number:'ДГ-1049',status:'Подготовлен',date:'2026-11-01'}],role:'owner'};}
   let data=migrateData(makeSeed());
   try{const stored=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(stored&&[1,2,3,4].includes(stored.version)&&Array.isArray(stored.deals)&&Array.isArray(stored.clients)&&Array.isArray(stored.documents))data=migrateData(stored);}catch(e){/* file:// storage is optional */}
-  const state={crm:'also',view:'board',pipeline:'initial',segment:'all',channel:'all',account:'all',waiting:false,query:'',clientQuery:'',clientSegment:'all',period:'month',analyticsStart:TODAY.slice(0,7)+'-01',analyticsEnd:TODAY,analyticsTariff:'all',inboxTab:'client',inboxLabel:'all',inboxQuery:'',inboxId:6,serviceClientId:19,spamDealId:null,attachments:{},attachmentPending:{},inboxOpen:false,dealId:null,mobileTab:'info',importFound:false,importClientId:null,motoView:'board',motoAccount:'all',motoTag:'all',motoWaiting:false,motoQuery:'',motoInboxTab:'client',motoInboxTag:'all',motoInboxQuery:'',motoInboxId:101,motoSpamDealId:null,motoInboxOpen:false,motoClientTag:'all',motoClientQuery:'',motoDealId:null};
+  const state={crm:'also',view:'board',pipeline:'initial',segment:'all',channel:'all',account:'all',waiting:false,query:'',clientQuery:'',clientSegment:'all',period:'month',analyticsStart:TODAY.slice(0,7)+'-01',analyticsEnd:TODAY,analyticsTariff:'all',inboxTab:'client',inboxLabel:'all',inboxQuery:'',inboxId:6,serviceClientId:19,spamDealId:null,attachments:{},attachmentPending:{},inboxOpen:false,dealId:null,mobileTab:'info',importFound:false,importClientId:null,motoView:'board',motoPipeline:'incoming',motoAccount:'all',motoTag:'all',motoWaiting:false,motoQuery:'',motoInboxTab:'client',motoInboxPipeline:'all',motoInboxTag:'all',motoInboxQuery:'',motoInboxId:101,motoSpamDealId:null,motoInboxOpen:false,motoClientTag:'all',motoClientQuery:'',motoDealId:null};
   function save(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data));}catch(e){/* Private mode still supports the full in-memory prototype. */}}
   function client(id){return data.clients.find(function(c){return c.id===Number(id);});}
   function getDeal(id){return data.deals.find(function(d){return d.id===Number(id);});}
@@ -577,13 +605,15 @@
   function openPayment(id){const d=getDeal(id);if(!d)return;const remaining=Math.max(0,d.amount-d.paid);openModal(modalHead('Отметить оплату',d.code+' · '+esc(client(d.clientId).name))+'<form id="payment-form" data-id="'+d.id+'"><div class="dialog-body"><p class="pill-note" style="margin-top:0;margin-bottom:20px">Демонстрационная отметка. Деньги не списываются; подтверждение оплаты в рабочей CRM потребует проверки.</p><div class="form-grid"><label class="field">Сумма поступления, ₽<input name="amount" type="number" min="1" max="'+(remaining||100000000)+'" step="1" value="'+remaining+'" required></label><label class="field">Дата поступления<input name="date" type="date" value="'+TODAY+'" min="'+esc(d.created)+'" max="'+TODAY+'" required></label><label class="field">Способ оплаты<select name="method"><option>По счёту на ИП / ООО</option><option>ЮKassa · тестовый сценарий</option></select></label></div></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary"'+(!remaining?' disabled':'')+'>'+icon('check')+' Отметить в прототипе</button></div></form>');}
   function openAmount(id){const d=getDeal(id);openModal(modalHead('Сумма сделки',d.code)+'<form id="amount-form" data-id="'+id+'"><div class="dialog-body"><label class="field">Сумма, ₽<input type="number" name="amount" value="'+d.amount+'" min="'+Math.max(0,d.paid)+'" max="100000000" step="1" required></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Сохранить</button></div></form>');}
   function openPaymentLink(id){const d=getDeal(id);openModal(modalHead('Ссылка на оплату','ЮKassa · сценарий после подключения')+'<div class="dialog-body"><div class="summary-item highlight glass" style="display:block;margin-bottom:20px"><div class="metric-label">К оплате по заказу '+d.code+'</div><div class="metric-value">'+money(Math.max(0,d.amount-d.paid))+'</div><div class="metric-note">'+esc(client(d.clientId).name)+'</div></div><p class="pill-note">После подключения ЮKassa здесь появится ссылка для клиента. Подтверждённый платёж обновит сумму оплаты в сделке.</p><p class="hint">'+icon('info')+'<span>Это макет. Настоящей платёжной ссылки и списания денег здесь нет.</span></p></div><div class="dialog-footer"><button type="button" class="btn btn-primary" data-close="modal">Понятно</button></div>');}
-  function openReview(){openModal(modalHead('ALSO и МОТО. Всё на своём месте.','Интерактивный прототип для согласования · два направления в одной CRM')+'<div class="dialog-body"><div class="review-list">'+[{title:'Отдельная CRM МОТО · переключение в 1 клик',text:'Клиентские съёмки из @alena_also и @sofa_also, воронка из 6 этапов, теги лидов и ссылки ЮKassa.',action:'review-moto'},{title:'Новые и повторные продажи ALSO',text:'Две воронки: новая заявка, в работе, счёт, оплачено или отвал. Этапов «Съёмка» и «Сдано» нет.',action:'review-board'},{title:'Карточка сделки и переписка',text:'Откройте Studio Lume: скидка, код заказа, платежи, фото и видео в чате, договор и акт.',action:'review-deal'},{title:'Несколько аккаунтов в одном окне',text:'Telegram-аккаунты в ALSO и 2 Instagram Direct (@alena_also, @sofa_also) в МОТО.',action:'review-inbox'},{title:'Аналитика по датам и тарифам',text:'Любые даты, продажи каждого тарифа и оплаты, а в МОТО — разрез по инстаграмам и тегам.',action:'review-analytics'}].map(function(item,i){return '<div class="review-item"><span class="review-num">'+(i+1)+'</span><div><strong>'+item.title+'</strong><small>'+item.text+'</small><button type="button" data-action="'+item.action+'">Посмотреть →</button></div></div>';}).join('')+'</div><p class="pill-note" style="margin-top:22px">Все имена, суммы и реквизиты вымышлены. Подключения к Telegram, Instagram, RetailCRM, ЮKassa и телефонии в этом файле имитируются локально.</p><p class="hint">'+icon('info')+'<span>Переключатель ALSO / МОТО находится вверху левой панели (на телефоне — в верхней шапке).</span></p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-action="review-settings">Роли и настройки</button><button type="button" class="btn btn-primary" data-close="modal">Начать просмотр '+icon('arrow')+'</button></div>','590px');}
+  function openReview(){openModal(modalHead('ALSO и МОТО. Всё на своём месте.','Интерактивный прототип для согласования · два направления в одной CRM')+'<div class="dialog-body"><div class="review-list">'+[{title:'Отдельная CRM МОТО · 2 воронки (Входящие и Холодная)',text:'Входящие заявки из @alena_also и @sofa_also с тегом съёмки + Холодная воронка рассылок с автосозданием сделок и ЮKassa.',action:'review-moto'},{title:'Новые и повторные продажи ALSO',text:'Две воронки: новая заявка, в работе, счёт, оплачено или отвал. Этапов «Съёмка» и «Сдано» нет.',action:'review-board'},{title:'Карточка сделки и переписка',text:'Откройте Studio Lume: скидка, код заказа, платежи, фото и видео в чате, договор и акт.',action:'review-deal'},{title:'Несколько аккаунтов в одном окне',text:'Telegram-аккаунты в ALSO и 2 Instagram Direct (@alena_also, @sofa_also) в МОТО.',action:'review-inbox'},{title:'Аналитика по датам и тарифам',text:'Любые даты, продажи каждого тарифа и оплаты, а в МОТО — разрез по воронкам, инстаграмам и тегам.',action:'review-analytics'}].map(function(item,i){return '<div class="review-item"><span class="review-num">'+(i+1)+'</span><div><strong>'+item.title+'</strong><small>'+item.text+'</small><button type="button" data-action="'+item.action+'">Посмотреть →</button></div></div>';}).join('')+'</div><p class="pill-note" style="margin-top:22px">Все имена, суммы и реквизиты вымышлены. Подключения к Telegram, Instagram, RetailCRM, ЮKassa и телефонии в этом файле имитируются локально.</p><p class="hint">'+icon('info')+'<span>Переключатель ALSO / МОТО находится вверху левой панели (на телефоне — в верхней шапке).</span></p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-action="review-settings">Роли и настройки</button><button type="button" class="btn btn-primary" data-close="modal">Начать просмотр '+icon('arrow')+'</button></div>','590px');}
   function exportAnalytics(){const report=analyticsData(),rows=[['ALSO CRM — демонстрационные данные'],['Дата начала',report.start],['Дата окончания',report.end],['Тариф',tariffName(state.analyticsTariff)],['Правило продаж','Первая оплата / предоплата; доплаты не создают новые продажи'],['Новые заявки',report.leads.length],['Продано заказов',report.sales.length],['Поступило оплат, ₽',report.paid],[],['Тариф / услуга','Продано, ед.','Заказов','Сумма продажи со скидкой, ₽']];tariffStats(report).forEach(function(row){rows.push([row.name,row.id==='unassigned'?'':row.quantity,row.orders.size,row.amount]);});rows.push([],['Сегмент','Заявки','Продано заказов','Конверсия, %','Поступило оплат, ₽']);Object.keys(SEGMENTS).forEach(function(k){const segment=segmentStats(k,report);rows.push([SEGMENTS[k].plural,segment.leads,segment.sales,segment.conversion,segment.paid]);});rows.push([],['Заказ','Клиент','Первая оплата','Состав продажи','Стоимость заказа, ₽']);report.sales.forEach(function(d){rows.push([d.code,client(d.clientId).name,firstPaymentDate(d),d.saleSnapshot.items.map(function(item){return item.name+' × '+item.qty;}).join(' / '),d.saleSnapshot.total]);});const csv='\ufeff'+rows.map(function(row){return row.map(function(value){let text=String(value);if(/^[=+@\-\t\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(';');}).join('\r\n');downloadFile('ALSO-analytics-'+report.start+'_'+report.end+'-'+state.analyticsTariff.replace(/[^a-z0-9_-]/gi,'')+'-demo.csv',csv,'text/csv;charset=utf-8');toast('Выгружен отчёт за выбранные даты и тариф');}
   function action(name,el){
     if(name==='design')return openDesignChooser();
     if(name==='share-design')return shareDesign();
     if(name==='new-deal')return openNewDeal(el.dataset.stage);
     if(name==='moto-new-deal')return openMotoNewDeal(el.dataset.stage);
+    if(name==='moto-outreach')return openMotoOutreachModal();
+    if(name==='moto-rules')return openMotoRulesModal();
     if(name==='moto-toggle-wait'){state.motoWaiting=!state.motoWaiting;render();return;}
     if(name==='moto-clear-filters'){state.motoAccount='all';state.motoTag='all';state.motoWaiting=false;state.motoQuery='';render();return;}
     if(name==='moto-inbox-back'){state.motoInboxOpen=false;render();return;}
@@ -616,12 +646,14 @@
     }
     if(name==='templates-info'){openModal(modalHead('Шаблоны компании','Все шаблоны RetailCRM · договор и акт в приоритете')+'<div class="dialog-body"><p class="page-description">В рабочую CRM нужно перенести все доступные шаблоны из RetailCRM. Договор и акт — обязательные и самые частые; также сохраняем счета, дополнительные соглашения и остальные шаблоны, которые есть у команды.</p><p class="pill-note" style="margin-top:20px">Сейчас здесь четыре демонстрационных образца, включая договор и акт. Настоящие шаблоны ещё не получены: для переноса нужны доступ к шаблонам RetailCRM или их выгрузка. Поддержку форматов проверим при подключении.</p></div><div class="dialog-footer"><button type="button" class="btn btn-primary" data-close="modal">Понятно</button></div>');return;}
     if(name==='reset-confirm'){openModal(modalHead('Начать просмотр заново?','Вернутся исходные демонстрационные сделки, переписки, ссылки ЮKassa и документы.')+'<div class="dialog-body"><p class="page-description">Изменения, сделанные при просмотре в этом браузере в ALSO и МОТО, будут сброшены.</p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Оставить изменения</button><button type="button" class="btn btn-primary" data-action="reset">Сбросить</button></div>');return;}
-    if(name==='reset'){mediaURLs.forEach(function(url){URL.revokeObjectURL(url);});mediaURLs.clear();missingMedia.clear();mediaOperation('clear').catch(function(){});state.attachments={};state.attachmentPending={};state.invoiceDraft=null;state.inboxLabel='all';state.inboxQuery='';state.analyticsTariff='all';saveAnalyticsFilters();data=migrateData(makeSeed());save();closeModal();document.getElementById('deal-dialog').close();Object.assign(state,{pipeline:'initial',segment:'all',channel:'all',account:'all',waiting:false,query:'',clientQuery:'',clientSegment:'all',view:'board',motoView:'board',motoAccount:'all',motoTag:'all',motoWaiting:false,motoQuery:'',motoInboxTab:'client',motoInboxTag:'all',motoInboxQuery:'',motoInboxOpen:false,motoClientTag:'all',motoClientQuery:''});render();toast('Исходный прототип восстановлен');}
+    if(name==='reset'){mediaURLs.forEach(function(url){URL.revokeObjectURL(url);});mediaURLs.clear();missingMedia.clear();mediaOperation('clear').catch(function(){});state.attachments={};state.attachmentPending={};state.invoiceDraft=null;state.inboxLabel='all';state.inboxQuery='';state.analyticsTariff='all';saveAnalyticsFilters();data=migrateData(makeSeed());save();closeModal();document.getElementById('deal-dialog').close();Object.assign(state,{pipeline:'initial',segment:'all',channel:'all',account:'all',waiting:false,query:'',clientQuery:'',clientSegment:'all',view:'board',motoView:'board',motoPipeline:'incoming',motoAccount:'all',motoTag:'all',motoWaiting:false,motoQuery:'',motoInboxTab:'client',motoInboxPipeline:'all',motoInboxTag:'all',motoInboxQuery:'',motoInboxOpen:false,motoClientTag:'all',motoClientQuery:''});render();toast('Исходный прототип восстановлен');}
   }
   document.addEventListener('click',function(event){const el=event.target.closest('button,[data-nav]');if(!el)return;
     if(el.dataset.crm){switchCRM(el.dataset.crm,true);return;}
+    if(el.dataset.motoPipeline){state.motoPipeline=el.dataset.motoPipeline;state.motoTag='all';render();return;}
     if(el.dataset.motoAccountTab){state.motoAccount=el.dataset.motoAccountTab;render();return;}
     if(el.dataset.motoTagFilter){state.motoTag=el.dataset.motoTagFilter;render();return;}
+    if(el.dataset.motoToggleRule){toggleMotoRule(el.dataset.motoToggleRule);return;}
     if(el.dataset.motoDeal){openMotoDeal(el.dataset.motoDeal);return;}
     if(el.dataset.motoClient){openMotoClient(el.dataset.motoClient);return;}
     if(el.dataset.motoClientFilter){state.motoClientTag=el.dataset.motoClientFilter;render();return;}
@@ -695,9 +727,12 @@
   document.addEventListener('change',function(event){const el=event.target;
     if(el.dataset.attachContext){prepareAttachments(el);return;}
     if(el.id==='inbox-label'){state.inboxLabel=el.value;if(el.value==='employee')state.inboxTab='service';if(el.value==='vip')state.inboxTab='client';state.inboxOpen=false;render();return;}
+    if(el.id==='moto-board-account'){state.motoAccount=el.value;render();return;}
     if(el.id==='moto-inbox-account'){state.motoAccount=el.value;render();return;}
+    if(el.id==='moto-inbox-pipeline'){state.motoInboxPipeline=el.value;state.motoInboxOpen=false;render();return;}
     if(el.id==='moto-inbox-tag'){state.motoInboxTag=el.value;state.motoInboxOpen=false;render();return;}
     if(el.id==='moto-client-tag'){state.motoClientTag=el.value;const rows=document.getElementById('moto-client-rows');if(rows)rows.innerHTML=motoClientRows();return;}
+    if(el.dataset.motoDealPipeline){changeMotoDealPipeline(el.dataset.motoDealPipeline,el.value);return;}
     if(el.dataset.motoDealStage){requestMotoStage(el.dataset.motoDealStage,el.value);return;}
     if(el.dataset.motoDealAccount){const md=motoDeal(el.dataset.motoDealAccount);if(md){md.account=el.value;recordHistory(md,'Изменён Instagram-аккаунт на '+motoAccount(el.value).handle);afterMutation();toast('Аккаунт Instagram обновлён');}return;}
     if(el.dataset.motoTask!==undefined){const md=motoDeal(el.dataset.motoTaskDeal);if(md){md.tasks[Number(el.dataset.motoTask)].done=el.checked;recordHistory(md,el.checked?'Задача выполнена':'Задача возвращена в работу');afterMutation();}return;}
@@ -714,6 +749,8 @@
   });
   document.addEventListener('submit',function(event){event.preventDefault();const form=event.target;const fd=new FormData(form);
     if(form.id==='moto-new-deal-form'){submitMotoNewDeal(form,fd);return;}
+    if(form.id==='moto-outreach-form'){submitMotoOutreach(fd);return;}
+    if(form.id==='moto-rule-form'){submitMotoRule(fd);return;}
     if(form.id==='moto-lost-form'){const md=motoDeal(form.dataset.id);if(md){md.stage='lost';md.reason=String(fd.get('reason'));md.wait=0;recordHistory(md,'Лид переведён в отвал: '+md.reason);closeModal();afterMutation();toast('Причина отвала сохранена');}return;}
     if(form.id==='moto-yookassa-form'){submitMotoYooKassaForm(form,fd);return;}
     if(form.id==='moto-yookassa-picker-form'){openMotoYooKassaModal(Number(fd.get('deal')));return;}
@@ -810,140 +847,190 @@
   ICONS.paperclip='<path d="m21 11-8 8a6 6 0 0 1-8-8L14 2a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/>';
   ICONS.ban='<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>';
 
-  // === МОТО CRM: клиентские съёмки, Instagram Direct (@alena_also, @sofa_also), теги лидов, ЮKassa ===
+  // === МОТО CRM v2: 2 воронки (Входящие + Холодная/рассылки), теги съёмок, автосоздание по ключевому слову / API, Instagram Direct (@alena_also, @sofa_also), ЮKassa ===
   function makeMotoSeed(){
     const clients=[
+      // Входящие (клиент написал сам)
       {id:1,name:'Екатерина Волкова',handle:'@katya_volkova_demo',phone:'+7 (000) 000-11-01',email:'katya.demo@example.com'},
       {id:2,name:'Валерия Соболева',handle:'@lera_soboleva_demo',phone:'',email:''},
       {id:3,name:'Диана Кравцова',handle:'@diana_krav_demo',phone:'+7 (000) 000-11-03',email:'diana.demo@example.com'},
-      {id:4,name:'Александра и Артём',handle:'@sasha_artem_demo',phone:'+7 (000) 000-11-04',email:''},
-      {id:5,name:'Наталья Жукова',handle:'@nata_zhukova_demo',phone:'+7 (000) 000-11-05',email:'nata.demo@example.com'},
-      {id:6,name:'Кристина Беляева',handle:'@kristi_bel_demo',phone:'+7 (000) 000-11-06',email:'kristi.demo@example.com'},
-      {id:7,name:'Олеся Морозова',handle:'@olesya_moroz_demo',phone:'+7 (000) 000-11-07',email:'olesya.demo@example.com'},
-      {id:8,name:'Виктория Панова',handle:'@vika_panova_demo',phone:'+7 (000) 000-11-08',email:'vika.demo@example.com'},
-      {id:9,name:'Маргарита Орлова',handle:'@margo_orlova_demo',phone:'+7 (000) 000-11-09',email:'margo.demo@example.com'},
-      {id:10,name:'Татьяна Седова',handle:'@tanya_sedova_demo',phone:'+7 (000) 000-11-10',email:'tanya.demo@example.com'},
-      {id:11,name:'Яна Ковалёва',handle:'@yana_kov_demo',phone:'',email:''},
-      {id:12,name:'SMM-продвижение (спам)',handle:'@promo_reels_demo',phone:'',email:''}
+      {id:4,name:'Наталья Жукова',handle:'@nata_zhukova_demo',phone:'+7 (000) 000-11-04',email:'nata.demo@example.com'},
+      {id:5,name:'Олеся Морозова',handle:'@olesya_moroz_demo',phone:'+7 (000) 000-11-05',email:'olesya.demo@example.com'},
+      {id:6,name:'Виктория Панова',handle:'@vika_panova_demo',phone:'+7 (000) 000-11-06',email:'vika.demo@example.com'},
+      {id:7,name:'Маргарита Орлова',handle:'@margo_orlova_demo',phone:'+7 (000) 000-11-07',email:'margo.demo@example.com'},
+      {id:8,name:'Татьяна Седова',handle:'@tanya_sedova_demo',phone:'+7 (000) 000-11-08',email:'tanya.demo@example.com'},
+      {id:9,name:'Яна Ковалёва',handle:'@yana_kov_demo',phone:'',email:''},
+      // Холодная воронка (рассылка: «Всем привет, приглашаю вас на нашу вечеринку в честь Нового года» и др.)
+      {id:10,name:'Алина Громова',handle:'@alina_grom_demo',phone:'',email:''},
+      {id:11,name:'Кристина Беляева',handle:'@kristi_bel_demo',phone:'+7 (000) 000-11-11',email:'kristi.demo@example.com'},
+      {id:12,name:'Марина Соколова',handle:'@marina_sok_demo',phone:'+7 (000) 000-11-12',email:'marina.demo@example.com'},
+      {id:13,name:'Александра и Артём',handle:'@sasha_artem_demo',phone:'+7 (000) 000-11-13',email:'sasha.demo@example.com'},
+      {id:14,name:'Дарья Мельникова',handle:'@daria_mel_demo',phone:'+7 (000) 000-11-14',email:'daria.demo@example.com'},
+      {id:15,name:'София Титова',handle:'@sofia_titova_demo',phone:'+7 (000) 000-11-15',email:'sofia.demo@example.com'},
+      {id:16,name:'Евгения Крылова',handle:'@zhenya_kr_demo',phone:'',email:''},
+      {id:17,name:'SMM-продвижение (спам)',handle:'@promo_reels_demo',phone:'',email:''}
     ];
-    function mDeal(id,clientId,stage,amount,paid,project,account,tags,created,wait,windowHours,messages,reason){
+    function mDeal(id,clientId,pipeline,stage,amount,paid,project,account,tags,created,wait,windowHours,messages,reason,campaign){
       return {
-        id:id,code:'MT-26-'+String(id).padStart(4,'0'),clientId:clientId,stage:stage,amount:amount,paid:paid,
+        id:id,code:'MT-26-'+String(id).padStart(4,'0'),clientId:clientId,pipeline:pipeline,stage:stage,amount:amount,paid:paid,
         project:project,account:account,tags:tags.slice(),created:created,wait:wait||0,windowHours:windowHours==null?6:windowHours,
-        reason:reason||'',spam:false,
-        tasks:[{text:'Уточнить формат и желаемые даты съёмки',done:stage!=='new'},{text:'Согласовать студию и референсы',done:['awaiting_payment','paid'].includes(stage)}],
-        history:[{text:'Обращение из Instagram Direct ('+motoAccount(account).handle+')',time:created===TODAY?'Сегодня, 10:15':'Вчера, 16:40'}],
+        reason:reason||'',campaign:campaign||'',spam:false,
+        tasks:[{text:pipeline==='cold'?'Проверить реакцию на рассылку и догреть в Директе':'Уточнить вид съёмки и удобные даты',done:!['new','sent'].includes(stage)},{text:'Согласовать локацию и оплату через ЮKassa',done:['invoice','won','scheduled','paid'].includes(stage)}],
+        history:[{text:pipeline==='cold'?'Автосоздание из исходящей рассылки ('+motoAccount(account).handle+')':'Новое входящее в Instagram Direct ('+motoAccount(account).handle+')',time:created===TODAY?'Сегодня, 10:15':'Вчера, 16:40'}],
         messages:messages
       };
     }
+    const nyText='Всем привет! Приглашаю вас на нашу вечеринку в честь Нового года — будем снимать праздничные портреты и видео в студии МОТО ✨ Прислать детали?';
     const deals=[
-      mDeal(101,1,'new',0,0,'Индивидуальная портретная съёмка','alena_also',['incoming'],TODAY,9,2,[
-        {side:'in',text:'Алёна, привет! Очень нравятся ваши клиентские съёмки 🤍 Подскажите стоимость индивидуальной фотосессии и ближайшие свободные даты?',time:'11:24'}
+      // === ВОРОНКА 1: ВХОДЯЩИЕ (Новая заявка → В работе → Выставлен счёт → Отвал | Успешно реализовано) ===
+      mDeal(101,1,'incoming','new',0,0,'Индивидуальная портретная съёмка','alena_also',['portrait'],TODAY,9,2,[
+        {side:'in',text:'Алёна, привет! Очень нравятся ваши клиентские съёмки 🤍 Подскажите стоимость индивидуальной портретной фотосессии и ближайшие даты?',time:'11:24'}
       ]),
-      mDeal(102,2,'new',0,0,'Подписка после Reels · студийная съёмка','sofa_also',['subscription'],TODAY,16,4,[
-        {side:'in',text:'Здравствуйте! Только что подписалась после рилса про съёмку в светлой студии. А сколько стоит 1 час с вами?',time:'11:17'}
+      mDeal(102,2,'incoming','new',0,0,'Запрос из Reels (выставить тег съёмки)','sofa_also',[],TODAY,16,4,[
+        {side:'in',text:'Здравствуйте! Написала после вашего нового рилса — хочу на съёмку в ноябре, подскажите условия и пакеты?',time:'11:17'}
       ]),
-      mDeal(103,3,'work',42000,0,'Контент для личного бренда · 2 часа','alena_also',['incoming'],TODAY,5,3,[
-        {side:'in',text:'Привет! Нужна контент-съёмка для блога психолога, хочу 3 разных образа и пару коротких видео.',time:'10:02'},
-        {side:'out',text:'Диана, добрый день! С удовольствием сделаем ✨ Подскажите, на какие числа ноября ориентируетесь?',time:'10:14'},
+      mDeal(103,3,'incoming','work',42000,0,'Контент для личного бренда · 2 часа','alena_also',['brand'],TODAY,5,3,[
+        {side:'in',text:'Привет! Нужна съёмка для личного бренда психолога — 3 образа и короткие кадры для шапки.',time:'10:02'},
+        {side:'out',text:'Диана, добрый день! С удовольствием сделаем ✨ На какие числа ориентируетесь?',time:'10:14'},
         {side:'in',text:'Идеально 12–15 ноября в будни утром. Можно сразу со стилистом?',time:'10:28'}
       ]),
-      mDeal(104,4,'work',28000,0,'Love Story в центре и студии','sofa_also',['cold'],'2026-11-02',0,30,[
-        {side:'out',text:'Александра, привет! Вы ранее спрашивали про осеннюю Love Story — освободилось красивое окно на следующую неделю, актуально ещё?',time:'15:10'},
-        {side:'in',text:'Ой, да! Как раз обсуждали с Артёмом. Расскажите, что входит в пакет?',time:'15:42'},
-        {side:'out',text:'Отправила детали по часовой съёмке и 2 варианта студий — посмотрите, что ближе по настроению.',time:'15:50'}
+      mDeal(104,4,'incoming','work',32000,0,'Индивидуальная съёмка + Reels','sofa_also',['reels','portrait'],'2026-11-02',0,12,[
+        {side:'in',text:'Софья, добрый день! Хочу съёмку ко дню рождения + короткий рилс бэкстейдж.',time:'13:20'},
+        {side:'out',text:'Наталья, привет! Подготовила пакет «Индивидуальная + Reels» 32 000 ₽. По датам свободны 14 и 16 ноября.',time:'13:38'},
+        {side:'in',text:'Супер! Вечером уточню время и вернусь 🙌',time:'14:05'}
       ]),
-      mDeal(105,5,'proposal',32000,0,'Индивидуальная съёмка + Reels','alena_also',['incoming'],'2026-11-02',0,12,[
-        {side:'in',text:'Добрый день! Хочу фотосессию ко дню рождения + короткий reels бэкстейдж.',time:'13:20'},
-        {side:'out',text:'Наталья, привет! Подготовила предложение: пакет «Индивидуальная + Reels» 32 000 ₽, включает 1,5 часа съёмки, 45 кадров в обработке и 1 смонтированный ролик.',time:'13:38'},
-        {side:'event',text:'Отправлено коммерческое предложение · 32 000 ₽',time:''},
-        {side:'in',text:'Супер, очень красиво! Вечером согласую дату и вернусь 🙌',time:'14:05'}
-      ]),
-      mDeal(106,6,'proposal',42000,0,'Контент для личного бренда · 2 часа','sofa_also',['subscription'],'2026-11-02',11,5,[
-        {side:'in',text:'Софья, привет! Ответила на сторис — хочу такую же серию портретов для своего бренда украшений.',time:'09:50'},
-        {side:'out',text:'Кристина, привет! Отправила подробный прайс и подборку референсов для съёмки на 2 часа (42 000 ₽).',time:'10:05'},
-        {side:'event',text:'Отправлено предложение · 42 000 ₽',time:''},
-        {side:'in',text:'А можно разбить оплату: 50% сейчас для брони и остаток в день съёмки?',time:'11:22'}
-      ]),
-      mDeal(107,7,'awaiting_payment',22000,0,'Индивидуальная съёмка · 1 час','alena_also',['incoming'],'2026-11-01',0,8,[
+      mDeal(105,5,'incoming','invoice',22000,0,'Индивидуальная портретная съёмка · 1 час','alena_also',['portrait'],'2026-11-01',0,8,[
         {side:'in',text:'Алёна, всё подходит! Бронируем 14 ноября в 12:00.',time:'16:10'},
-        {side:'out',text:'Отлично, дату держу за вами! Отправляю ссылку ЮKassa на предоплату 11 000 ₽, чек придёт на почту автоматически.',time:'16:15'},
-        {side:'event',text:'Выпущена ссылка ЮKassa · 11 000 ₽ (ИП Хромова А. С.) · ожидает оплаты',time:''},
+        {side:'out',text:'Отлично, дату держу! Отправляю ссылку ЮKassa на предоплату 11 000 ₽, чек придёт на почту автоматически.',time:'16:15'},
+        {side:'event',text:'Выпущена ссылка ЮKassa · 11 000 ₽ (ИП Хромова А. С.) · этап → Выставлен счёт',time:''},
         {side:'in',text:'Спасибо, оплачу сегодня вечером!',time:'16:22'}
       ]),
-      mDeal(108,8,'awaiting_payment',35000,0,'Семейная съёмка в студии','sofa_also',['subscription'],'2026-11-01',0,10,[
+      mDeal(106,6,'incoming','invoice',35000,0,'Семейная съёмка в студии','sofa_also',['family'],'2026-11-01',0,10,[
         {side:'in',text:'Софья, добрый день! Берём семейный пакет на 18 ноября.',time:'14:12'},
         {side:'out',text:'Виктория, супер! Отправила ссылку на предоплату 17 500 ₽ через ЮKassa (ИП Боброва С. А.).',time:'14:20'},
-        {side:'event',text:'Выпущена ссылка ЮKassa · 17 500 ₽ (ИП Боброва С. А.) · ожидает оплаты',time:''}
+        {side:'event',text:'Выпущена ссылка ЮKassa · 17 500 ₽ (ИП Боброва С. А.) · этап → Выставлен счёт',time:''}
       ]),
-      mDeal(109,9,'paid',25000,25000,'Подарочный сертификат МОТО','alena_also',['incoming'],'2026-10-31',0,18,[
+      mDeal(107,7,'incoming','won',25000,25000,'Подарочный сертификат МОТО','alena_also',['cert'],'2026-10-31',0,18,[
         {side:'in',text:'Привет! Хочу купить подарочный сертификат подруге на съёмку.',time:'12:00'},
-        {side:'out',text:'Маргарита, добрый день! Электронный и печатный сертификат 25 000 ₽. Отправляю ссылку ЮKassa для оплаты.',time:'12:09'},
-        {side:'event',text:'Оплачено через ЮKassa · 25 000 ₽ (чек 54-ФЗ отправлен)',time:''},
+        {side:'out',text:'Маргарита, добрый день! Сертификат 25 000 ₽. Отправляю ссылку ЮKassa для оплаты.',time:'12:09'},
+        {side:'event',text:'Оплачено через ЮKassa · 25 000 ₽ · Успешно реализовано',time:''},
         {side:'in',text:'Оплатила! Сертификат получила, спасибо огромное ❤️',time:'12:25'}
       ]),
-      mDeal(110,10,'paid',28000,28000,'Love Story · осенний сет','sofa_also',['cold'],'2026-10-30',0,20,[
-        {side:'out',text:'Татьяна, привет! Напоминаю про свободную дату на Love Story в воскресенье.',time:'11:00'},
-        {side:'in',text:'Софья, спасибо что написали! Берём, пришлите ссылку на оплату.',time:'11:18'},
-        {side:'event',text:'Оплачено через ЮKassa · 28 000 ₽ (чек 54-ФЗ отправлен)',time:''}
+      mDeal(108,8,'incoming','won',28000,28000,'Love Story · осенний сет','sofa_also',['lovestory'],'2026-10-30',0,20,[
+        {side:'in',text:'Здравствуйте! Хотим парную съёмку Love Story в выходные.',time:'11:00'},
+        {side:'out',text:'Татьяна, привет! Отправляю ссылку ЮKassa на оплату пакета 28 000 ₽.',time:'11:18'},
+        {side:'event',text:'Оплачено через ЮKassa · 28 000 ₽ · Успешно реализовано',time:''}
       ]),
-      mDeal(111,11,'lost',22000,0,'Индивидуальная съёмка · 1 час','sofa_also',['cold'],'2026-11-01',0,40,[
-        {side:'out',text:'Яна, привет! Подскажите, актуальна ли ещё съёмка на этой неделе?',time:'13:00'},
+      mDeal(109,9,'incoming','lost',22000,0,'Портретная съёмка','sofa_also',['portrait'],'2026-11-01',0,40,[
+        {side:'in',text:'Здравствуйте, сколько стоит портретная съёмка в эту субботу?',time:'13:00'},
+        {side:'out',text:'Яна, привет! Суббота уже занята, можем предложить вторник или четверг.',time:'13:15'},
         {side:'in',text:'К сожалению, улетаю в командировку, по датам не совпадаем. Вернусь в декабре!',time:'13:45'}
-      ],'Не подошли даты')
+      ],'Не подошли даты'),
+
+      // === ВОРОНКА 2: ХОЛОДНАЯ (РАССЫЛКИ) (Рассылка отправлена → Интерес → Высокий интерес → Назначено → Оплачено | Отвал / Игнор) ===
+      mDeal(201,10,'cold','sent',0,0,'Рассылка: Новогодняя вечеринка МОТО','alena_also',['ny_party'],TODAY,0,2,[
+        {side:'event',text:'Автосоздано по ключевому слову «вечеринку» · тег «Новогодняя вечеринка»',time:''},
+        {side:'out',text:nyText,time:'10:05'}
+      ],'','Новогодняя вечеринка'),
+      mDeal(202,11,'cold','sent',0,0,'Рассылка: Новогодняя вечеринка МОТО','sofa_also',['ny_party'],TODAY,0,2,[
+        {side:'event',text:'Автосоздано по ключевому слову «вечеринку» · тег «Новогодняя вечеринка»',time:''},
+        {side:'out',text:nyText,time:'10:06'}
+      ],'','Новогодняя вечеринка'),
+      mDeal(203,12,'cold','interest',15000,0,'Новогодняя вечеринка МОТО','alena_also',['ny_party'],TODAY,7,1,[
+        {side:'event',text:'Автосоздано по ключевому слову «вечеринку» · тег «Новогодняя вечеринка»',time:''},
+        {side:'out',text:nyText,time:'10:07'},
+        {side:'in',text:'Привет! Ой, как классно 😍 А какого числа и сколько стоит участие?',time:'10:41'}
+      ],'','Новогодняя вечеринка'),
+      mDeal(204,13,'cold','hot',28000,0,'Зимнее окно · Love Story','sofa_also',['winter_offer','lovestory'],'2026-11-02',12,4,[
+        {side:'event',text:'Автосоздано по ключевому слову «зимнее окно» · тег «Зимний оффер»',time:''},
+        {side:'out',text:'Александра, привет! У нас открылось зимнее окно на Love Story на следующей неделе — прислать свободные слоты?',time:'15:10'},
+        {side:'in',text:'Да!! Как раз хотели с Артёмом успеть до декабря. Какие слоты остались?',time:'15:42'}
+      ],'','Зимний оффер'),
+      mDeal(205,14,'cold','scheduled',15000,0,'Новогодняя вечеринка МОТО · бронь','alena_also',['ny_party'],'2026-11-02',0,6,[
+        {side:'event',text:'Автосоздано по ключевому слову «вечеринку» · тег «Новогодняя вечеринка»',time:''},
+        {side:'out',text:nyText,time:'12:00'},
+        {side:'in',text:'Хочу! Запишите меня на 20 декабря в 17:00, жду ссылку на оплату.',time:'12:34'},
+        {side:'event',text:'Выпущена ссылка ЮKassa · 15 000 ₽ (ИП Хромова А. С.) · Назначено',time:''}
+      ],'','Новогодняя вечеринка'),
+      mDeal(206,15,'cold','paid',15000,15000,'Новогодняя вечеринка МОТО · билет','sofa_also',['ny_party'],'2026-11-01',0,15,[
+        {side:'event',text:'Автосоздано по ключевому слову «вечеринку» · тег «Новогодняя вечеринка»',time:''},
+        {side:'out',text:nyText,time:'11:00'},
+        {side:'in',text:'Иду с подругой! Пришлите ссылку на оплату.',time:'11:25'},
+        {side:'event',text:'Оплачено через ЮKassa · 15 000 ₽ (чек 54-ФЗ отправлен)',time:''}
+      ],'','Новогодняя вечеринка'),
+      mDeal(207,16,'cold','lost',0,0,'Рассылка: Новогодняя вечеринка МОТО','alena_also',['ny_party'],'2026-10-30',0,72,[
+        {side:'event',text:'Автосоздано по ключевому слову «вечеринку» · тег «Новогодняя вечеринка»',time:''},
+        {side:'out',text:nyText,time:'10:12'}
+      ],'Игнор / не выходит на связь','Новогодняя вечеринка')
     ];
-    const spamDeal=mDeal(112,12,'new',0,0,'Рекламная рассылка в Директ','alena_also',['cold'],TODAY,0,2,[
+    const spamDeal=mDeal(208,17,'incoming','new',0,0,'Рекламная рассылка в Директ','alena_also',[],TODAY,0,2,[
       {side:'in',text:'Привет! Предлагаем настройку таргета и накрутку просмотров Reels. Выгодный тариф!',time:'09:05'}
     ]);
     spamDeal.spam=true;
     deals.push(spamDeal);
 
     const paymentLinks=[
-      {id:'yk-demo-107',dealId:107,amount:11000,issuer:'khromova',status:'pending',created:TODAY,receiptContact:'olesya.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt107-alena',note:'Предоплата 50% · бронь даты'},
-      {id:'yk-demo-108',dealId:108,amount:17500,issuer:'bobrova',status:'pending',created:TODAY,receiptContact:'vika.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt108-sofa',note:'Предоплата 50% · семейная съёмка'},
-      {id:'yk-demo-109',dealId:109,amount:25000,issuer:'khromova',status:'succeeded',created:'2026-10-31',paidOn:'2026-10-31',receiptContact:'margo.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt109-cert',note:'Подарочный сертификат МОТО'},
-      {id:'yk-demo-110',dealId:110,amount:28000,issuer:'bobrova',status:'succeeded',created:'2026-10-30',paidOn:'2026-10-30',receiptContact:'tanya.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt110-love',note:'Оплата Love Story'}
+      {id:'yk-demo-105',dealId:105,amount:11000,issuer:'khromova',status:'pending',created:TODAY,receiptContact:'olesya.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt105-alena',note:'Предоплата 50% · портретная съёмка'},
+      {id:'yk-demo-106',dealId:106,amount:17500,issuer:'bobrova',status:'pending',created:TODAY,receiptContact:'vika.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt106-sofa',note:'Предоплата 50% · семейная съёмка'},
+      {id:'yk-demo-205',dealId:205,amount:15000,issuer:'khromova',status:'pending',created:TODAY,receiptContact:'daria.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt205-party',note:'Новогодняя вечеринка МОТО'},
+      {id:'yk-demo-107',dealId:107,amount:25000,issuer:'khromova',status:'succeeded',created:'2026-10-31',paidOn:'2026-10-31',receiptContact:'margo.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt107-cert',note:'Подарочный сертификат МОТО'},
+      {id:'yk-demo-108',dealId:108,amount:28000,issuer:'bobrova',status:'succeeded',created:'2026-10-30',paidOn:'2026-10-30',receiptContact:'tanya.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt108-love',note:'Оплата Love Story'},
+      {id:'yk-demo-206',dealId:206,amount:15000,issuer:'bobrova',status:'succeeded',created:'2026-11-01',paidOn:'2026-11-01',receiptContact:'sofia.demo@example.com',url:'https://yookassa.ru/checkout/payments/demo-mt206-party',note:'Новогодняя вечеринка МОТО · билет'}
     ];
     const reusableLinks=[
       {id:'rlink-1',title:'Бронь клиентской съёмки (предоплата)',amount:5000,issuer:'khromova',enabled:true,paidCount:4,url:'https://also-crm.demo/pay/moto-booking-5000'},
-      {id:'rlink-2',title:'Индивидуальная съёмка · 1 час',amount:22000,issuer:'bobrova',enabled:true,paidCount:2,url:'https://also-crm.demo/pay/moto-individual-22000'},
-      {id:'rlink-3',title:'Подарочный сертификат МОТО',amount:25000,issuer:'khromova',enabled:true,paidCount:1,url:'https://also-crm.demo/pay/moto-cert-25000'}
+      {id:'rlink-2',title:'Новогодняя вечеринка МОТО · участие',amount:15000,issuer:'khromova',enabled:true,paidCount:6,url:'https://also-crm.demo/pay/moto-ny-party-15000'},
+      {id:'rlink-3',title:'Индивидуальная съёмка · 1 час',amount:22000,issuer:'bobrova',enabled:true,paidCount:2,url:'https://also-crm.demo/pay/moto-individual-22000'}
     ];
-    return {seedVersion:1,tags:JSON.parse(JSON.stringify(MOTO_DEFAULT_TAGS)),clients:clients,deals:deals,paymentLinks:paymentLinks,reusableLinks:reusableLinks};
+    return {seedVersion:2,tags:JSON.parse(JSON.stringify(MOTO_DEFAULT_TAGS)),rules:JSON.parse(JSON.stringify(MOTO_DEFAULT_RULES)),clients:clients,deals:deals,paymentLinks:paymentLinks,reusableLinks:reusableLinks};
   }
   function upgradeMotoData(value){
-    if(!value.moto||value.moto.seedVersion!==1||!Array.isArray(value.moto.deals)||!Array.isArray(value.moto.clients)){
+    if(!value.moto||value.moto.seedVersion!==2||!Array.isArray(value.moto.deals)||!Array.isArray(value.moto.clients)){
       value.moto=makeMotoSeed();
       return;
     }
     if(!Array.isArray(value.moto.tags)||!value.moto.tags.length)value.moto.tags=JSON.parse(JSON.stringify(MOTO_DEFAULT_TAGS));
+    if(!Array.isArray(value.moto.rules))value.moto.rules=JSON.parse(JSON.stringify(MOTO_DEFAULT_RULES));
     if(!Array.isArray(value.moto.paymentLinks))value.moto.paymentLinks=[];
     if(!Array.isArray(value.moto.reusableLinks))value.moto.reusableLinks=[];
-    value.moto.deals.forEach(function(d){if(!Array.isArray(d.tags))d.tags=[];if(!Array.isArray(d.tasks))d.tasks=[];if(!Array.isArray(d.history))d.history=[];if(!Array.isArray(d.messages))d.messages=[];});
+    value.moto.deals.forEach(function(d){if(!d.pipeline)d.pipeline='incoming';if(!Array.isArray(d.tags))d.tags=[];if(!Array.isArray(d.tasks))d.tasks=[];if(!Array.isArray(d.history))d.history=[];if(!Array.isArray(d.messages))d.messages=[];});
   }
   function motoData(){if(!data.moto)upgradeMotoData(data);return data.moto;}
   function motoClient(id){return motoData().clients.find(function(c){return c.id===Number(id);});}
   function motoDeal(id){return motoData().deals.find(function(d){return d.id===Number(id);});}
   function motoAccount(id){return MOTO_ACCOUNTS.find(function(a){return a.id===id;})||MOTO_ACCOUNTS[0];}
   function motoIssuer(id){return MOTO_ISSUERS.find(function(i){return i.id===id;})||MOTO_ISSUERS[0];}
-  function motoStageName(id){const s=MOTO_STAGES.find(function(x){return x.id===id;});return s?s.name:id;}
+  function motoPipelineInfo(id){return MOTO_PIPELINES.find(function(p){return p.id===id;})||MOTO_PIPELINES[0];}
+  function motoStagesFor(pipelineId){return MOTO_STAGES_BY_PIPELINE[pipelineId]||MOTO_STAGES_BY_PIPELINE.incoming;}
+  function motoStageName(id,pipelineId){
+    const list=pipelineId?motoStagesFor(pipelineId):MOTO_STAGES_BY_PIPELINE.incoming.concat(MOTO_STAGES_BY_PIPELINE.cold);
+    const s=list.find(function(x){return x.id===id;});
+    return s?s.name:id;
+  }
+  function motoWonStage(pipelineId){return pipelineId==='cold'?'paid':'won';}
+  function motoIsWon(d){return d.stage==='won'||d.stage==='paid';}
   function motoTag(id){return motoData().tags.find(function(t){return t.id===id;});}
-  function ensureMotoTag(name){
+  function ensureMotoTag(name,scope){
     const clean=name.trim().slice(0,32);
     const existing=motoData().tags.find(function(t){return t.name.toLowerCase()===clean.toLowerCase();});
     if(existing)return existing;
-    const tag={id:'tag-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,5),name:clean,kind:'custom',hint:'Пользовательский тег'};
+    const tag={id:'tag-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,5),name:clean,kind:scope==='cold'?'cold':'custom',scope:scope||'all',hint:'Пользовательский тег'};
     motoData().tags.push(tag);
     return tag;
   }
   function motoTagBadge(id){const t=motoTag(id);if(!t)return '';return '<span class="badge badge-tag-'+esc(t.kind||'custom')+'">'+esc(t.name)+'</span>';}
   function motoTagBadges(ids){return (ids||[]).map(motoTagBadge).filter(Boolean).join('');}
+  function motoPipelineBadge(pipelineId){return '<span class="badge '+(pipelineId==='cold'?'badge-tag-cold':'badge-new')+'">'+esc(pipelineId==='cold'?'Холодная':'Входящие')+'</span>';}
   function motoBusinessDeals(){return motoData().deals.filter(function(d){return !d.spam;});}
-  function motoActiveDeal(d){return d.stage!=='paid'&&d.stage!=='lost';}
+  function motoActiveDeal(d){return !motoIsWon(d)&&d.stage!=='lost';}
   function motoActiveLink(dealId){return motoData().paymentLinks.find(function(l){return l.dealId===Number(dealId)&&l.status==='pending';});}
   function motoDealLinks(dealId){return motoData().paymentLinks.filter(function(l){return l.dealId===Number(dealId);});}
   function motoIgPill(accountId){const a=motoAccount(accountId);return '<span class="ig-pill"><i class="ig-dot" style="background:'+a.dot+'"></i>'+icon('instagram')+' '+esc(a.handle)+'</span>';}
   function motoWindowPill(hours){if(hours<=24)return '<span class="ig-window-pill">Окно 24ч · можно ответить</span>';if(hours<=168)return '<span class="ig-window-pill warn">Окно 7д · HUMAN_AGENT</span>';return '<span class="ig-window-pill warn">Вне окна 7д · ждём входящее</span>';}
+  function matchMotoRule(direction,text){
+    const lower=String(text||'').toLowerCase();
+    return (motoData().rules||[]).find(function(r){return r.active&&r.direction===direction&&r.keyword&&lower.includes(r.keyword.toLowerCase());})||null;
+  }
 
   function switchCRM(crm,persist){
     if(crm!=='also'&&crm!=='moto')crm='also';
@@ -968,63 +1055,152 @@
     const q=state.motoQuery.trim().toLowerCase();
     return motoBusinessDeals().filter(function(d){
       const c=motoClient(d.clientId);
-      return (state.motoAccount==='all'||d.account===state.motoAccount)
-        &&(state.motoTag==='all'||(d.tags||[]).includes(state.motoTag))
+      return d.pipeline===state.motoPipeline
+        &&(state.motoAccount==='all'||d.account===state.motoAccount)
+        &&(state.motoTag==='all'||(state.motoTag==='none'?!(d.tags&&d.tags.length):(d.tags||[]).includes(state.motoTag)))
         &&(!state.motoWaiting||d.wait>0)
-        &&(!q||[c.name,c.handle,c.phone,c.email,d.code,d.project,(d.tags||[]).map(function(id){const t=motoTag(id);return t?t.name:'';}).join(' ')].join(' ').toLowerCase().includes(q));
+        &&(!q||[c.name,c.handle,c.phone,c.email,d.code,d.project,d.campaign,(d.tags||[]).map(function(id){const t=motoTag(id);return t?t.name:'';}).join(' ')].join(' ').toLowerCase().includes(q));
     });
   }
   function motoBoardCard(d){
     const c=motoClient(d.clientId),activeLink=motoActiveLink(d.id);
-    return '<button type="button" class="deal-card '+(d.wait?'waiting':'')+'" draggable="true" data-moto-deal="'+d.id+'" aria-label="'+esc(c.name+', '+d.code+', '+motoStageName(d.stage))+'">'
+    return '<button type="button" class="deal-card '+(d.wait?'waiting':'')+'" draggable="true" data-moto-deal="'+d.id+'" aria-label="'+esc(c.name+', '+d.code+', '+motoStageName(d.stage,d.pipeline))+'">'
       +'<div class="deal-top"><span class="order-code">'+d.code+'</span><span class="muted small">'+esc(c.handle)+'</span></div>'
-      +(d.tags&&d.tags.length?'<div class="deal-tags-row">'+motoTagBadges(d.tags)+'</div>':'')
+      +'<div class="deal-tags-row">'+(d.tags&&d.tags.length?motoTagBadges(d.tags):'<span class="badge badge-amber">Указать тег съёмки</span>')+'</div>'
       +'<h3 class="deal-name">'+esc(c.name)+'</h3>'
       +'<div class="deal-project">'+esc(d.project)+'</div>'
       +(activeLink?'<div class="moto-card-link">'+icon('link')+' ЮKassa · '+money(activeLink.amount)+'</div>':'')
-      +'<div class="deal-amount">'+(d.amount?money(d.amount):'Сумма уточняется')+'</div>'
+      +'<div class="deal-amount">'+(d.amount?money(d.amount):(d.pipeline==='cold'?'Оффер / рассылка':'Сумма уточняется'))+'</div>'
       +(d.paid&&d.amount?'<div class="paid-progress" title="Оплачено '+esc(money(d.paid))+'"><span style="width:'+Math.min(100,d.paid/d.amount*100)+'%"></span></div>':'')
       +'<div class="deal-footer">'+motoIgPill(d.account)+(d.wait?'<span class="waiting-label">'+icon('clock')+' '+d.wait+' мин</span>':'<span class="account-dot"></span>')+'</div>'
       +'</button>';
   }
   function motoColumnsHTML(){
-    const all=motoBoardDeals();
-    return MOTO_STAGES.map(function(s){
+    const all=motoBoardDeals(),stages=motoStagesFor(state.motoPipeline);
+    return stages.map(function(s){
       const deals=all.filter(function(d){return d.stage===s.id;});
       return '<section class="column" data-moto-drop-stage="'+s.id+'" aria-label="'+s.name+'" style="--stage-color:'+s.color+'">'
         +'<div class="column-head"><div class="line"><span>'+s.name+'</span><span class="column-count">'+deals.length+'</span></div><div class="column-sum">'+money(deals.reduce(function(sum,d){return sum+d.amount;},0))+'</div></div>'
-        +'<div class="column-cards">'+(deals.length?deals.map(motoBoardCard).join(''):'<div class="empty-state">'+icon(s.id==='paid'?'checkcircle':s.id==='lost'?'layers':'plus')+'<br>Здесь появятся лиды<br>на этом этапе</div>')+'</div>'
-        +'<button type="button" class="column-add" data-action="moto-new-deal" data-stage="'+s.id+'">'+icon('plus')+' Добавить лид</button>'
+        +'<div class="column-cards">'+(deals.length?deals.map(motoBoardCard).join(''):'<div class="empty-state">'+icon((s.id==='won'||s.id==='paid')?'checkcircle':s.id==='lost'?'layers':'plus')+'<br>Здесь появятся сделки<br>на этом этапе</div>')+'</div>'
+        +'<button type="button" class="column-add" data-action="moto-new-deal" data-stage="'+s.id+'">'+icon('plus')+' Добавить сделку</button>'
         +'</section>';
     }).join('');
   }
   function updateMotoBoard(){const el=document.getElementById('kanban');if(el)el.innerHTML=motoColumnsHTML();}
   function renderMotoBoard(){
-    const all=motoBusinessDeals(),active=all.filter(motoActiveDeal),waiting=all.filter(function(d){return d.wait>0;}).length;
-    const pendingYk=motoData().paymentLinks.filter(function(l){return l.status==='pending';});
+    const allMoto=motoBusinessDeals();
+    const pipeDeals=allMoto.filter(function(d){return d.pipeline===state.motoPipeline;});
+    const active=pipeDeals.filter(motoActiveDeal),waiting=pipeDeals.filter(function(d){return d.wait>0;}).length;
+    const isCold=state.motoPipeline==='cold';
+    const visibleTags=motoData().tags.filter(function(t){return t.scope==='all'||!t.scope||t.scope===state.motoPipeline||pipeDeals.some(function(d){return (d.tags||[]).includes(t.id);});});
+    const untaggedCount=pipeDeals.filter(function(d){return !(d.tags&&d.tags.length);}).length;
     return '<section class="screen">'
-      +titleBlock('МОТО · КЛИЕНТСКИЕ СЪЁМКИ','Воронка МОТО','Заявки из @alena_also и @sofa_also, теги лидов и ссылки на оплату ЮKassa.','<button type="button" class="btn btn-glass" data-action="moto-new-yookassa" aria-label="Выпустить ссылку ЮKassa">'+icon('link')+' <span class="desktop-label">Ссылка ЮKassa</span></button><button type="button" class="btn btn-primary" data-action="moto-new-deal">'+icon('plus')+' <span>Новый <span class="desktop-label">лид</span></span></button>')
+      +titleBlock('МОТО · КЛИЕНТСКИЕ СЪЁМКИ',isCold?'Холодная воронка (рассылки)':'Воронка входящих',motoPipelineInfo(state.motoPipeline).description,
+        '<button type="button" class="btn btn-glass" data-action="moto-rules" aria-label="Правила автосоздания и API">'+icon('spark')+' <span class="desktop-label">Правила / API</span></button>'
+        +(isCold?'<button type="button" class="btn btn-subtle" data-action="moto-outreach" aria-label="Запустить демо-рассылку">'+icon('send')+' <span>Рассылка → сделки</span></button>':'<button type="button" class="btn btn-glass" data-action="moto-new-yookassa" aria-label="Выпустить ссылку ЮKassa">'+icon('link')+' <span class="desktop-label">Ссылка ЮKassa</span></button>')
+        +'<button type="button" class="btn btn-primary" data-action="moto-new-deal">'+icon('plus')+' <span>Новая <span class="desktop-label">сделка</span></span></button>')
       +'<div class="summary-strip">'
-        +'<div class="summary-item highlight glass"><div><div class="metric-label">В работе МОТО</div><div class="metric-value">'+money(active.reduce(function(s,d){return s+d.amount;},0))+'</div><div class="metric-note">'+active.length+' активных лидов · ждём оплату: '+pendingYk.length+'</div></div><div class="metric-icon">'+icon('camera')+'</div></div>'
-        +'<div class="summary-item glass"><div><div class="metric-label">Заявки из Instagram</div><div class="metric-value">'+all.filter(function(d){return d.created===TODAY;}).length+' <span style="font:10px var(--sans);color:var(--muted)">сегодня</span></div><div class="metric-note">@alena_also: '+all.filter(function(d){return d.account==='alena_also';}).length+' · @sofa_also: '+all.filter(function(d){return d.account==='sofa_also';}).length+'</div></div><div class="metric-icon">'+icon('instagram')+'</div></div>'
-        +'<div class="summary-item glass"><div><div class="metric-label">Ждут ответа в Директе</div><div class="metric-value">'+waiting+' <span style="font:10px var(--sans);color:var(--muted)">диалога</span></div><div class="metric-note">Собраны в Инста-чатах</div></div><div class="metric-icon">'+icon('clock')+'</div></div>'
+        +'<div class="summary-item highlight glass"><div><div class="metric-label">'+(isCold?'В холодной воронке':'В работе (входящие)')+'</div><div class="metric-value">'+money(active.reduce(function(s,d){return s+d.amount;},0))+'</div><div class="metric-note">'+active.length+' активных сделок · оплачено: '+pipeDeals.filter(motoIsWon).length+'</div></div><div class="metric-icon">'+icon(isCold?'send':'camera')+'</div></div>'
+        +'<div class="summary-item glass"><div><div class="metric-label">'+(isCold?'Отправлено рассылкой':'Новые входящие')+'</div><div class="metric-value">'+pipeDeals.filter(function(d){return d.created===TODAY;}).length+' <span style="font:10px var(--sans);color:var(--muted)">сегодня</span></div><div class="metric-note">@alena_also: '+pipeDeals.filter(function(d){return d.account==='alena_also';}).length+' · @sofa_also: '+pipeDeals.filter(function(d){return d.account==='sofa_also';}).length+'</div></div><div class="metric-icon">'+icon('instagram')+'</div></div>'
+        +'<div class="summary-item glass"><div><div class="metric-label">Ждут ответа в Директе</div><div class="metric-value">'+waiting+' <span style="font:10px var(--sans);color:var(--muted)">диалога</span></div><div class="metric-note">Из 2 аккаунтов Instagram</div></div><div class="metric-icon">'+icon('clock')+'</div></div>'
       +'</div>'
       +'<div class="board-toolbar">'
-        +'<div class="segmented" aria-label="Аккаунты Instagram">'
-          +'<button type="button" data-moto-account-tab="all" class="'+(state.motoAccount==='all'?'selected':'')+'" aria-pressed="'+(state.motoAccount==='all')+'">Все 2 инстаграма <span class="tab-number">'+all.length+'</span></button>'
-          +MOTO_ACCOUNTS.map(function(a){return '<button type="button" data-moto-account-tab="'+a.id+'" class="'+(state.motoAccount===a.id?'selected':'')+'" aria-pressed="'+(state.motoAccount===a.id)+'"><i class="ig-dot" style="background:'+a.dot+'"></i> '+esc(a.name)+' <span class="tab-number">'+all.filter(function(d){return d.account===a.id;}).length+'</span></button>';}).join('')
+        +'<div class="segmented" aria-label="Воронки МОТО">'
+          +MOTO_PIPELINES.map(function(p){
+            const cnt=allMoto.filter(function(d){return d.pipeline===p.id&&motoActiveDeal(d);}).length;
+            return '<button type="button" data-moto-pipeline="'+p.id+'" class="'+(state.motoPipeline===p.id?'selected':'')+'" aria-pressed="'+(state.motoPipeline===p.id)+'">'+esc(p.name)+' <span class="tab-number">'+cnt+'</span></button>';
+          }).join('')
         +'</div>'
+        +'<label class="account-control">'+icon('instagram')+'<select class="clean-select" id="moto-board-account" aria-label="Аккаунт Instagram">'+options([{id:'all',name:'Оба инстаграма (@alena_also, @sofa_also)'}].concat(MOTO_ACCOUNTS.map(function(a){return {id:a.id,name:a.name+' ('+a.handle+')'};})),state.motoAccount)+'</select></label>'
       +'</div>'
       +'<div class="filters">'
         +'<button type="button" class="filter-chip '+(state.motoTag==='all'?'on':'')+'" data-moto-tag-filter="all">'+icon('tag')+' Все теги</button>'
-        +motoData().tags.map(function(t){return '<button type="button" class="filter-chip '+(state.motoTag===t.id?'on':'')+'" data-moto-tag-filter="'+esc(t.id)+'">'+esc(t.name)+' <span class="count">'+all.filter(function(d){return (d.tags||[]).includes(t.id);}).length+'</span></button>';}).join('')
+        +visibleTags.map(function(t){return '<button type="button" class="filter-chip '+(state.motoTag===t.id?'on':'')+'" data-moto-tag-filter="'+esc(t.id)+'">'+esc(t.name)+' <span class="count">'+pipeDeals.filter(function(d){return (d.tags||[]).includes(t.id);}).length+'</span></button>';}).join('')
+        +(untaggedCount?'<button type="button" class="filter-chip '+(state.motoTag==='none'?'on':'')+'" data-moto-tag-filter="none">Без тега <span class="count">'+untaggedCount+'</span></button>':'')
         +'<button type="button" class="filter-chip '+(state.motoWaiting?'on':'')+'" data-action="moto-toggle-wait" aria-pressed="'+state.motoWaiting+'">'+icon('clock')+' Ждут ответа <span class="count">'+waiting+'</span></button>'
-        +'<label class="search-box">'+icon('search')+'<input id="moto-board-search" type="search" placeholder="Имя, @ник, тег или код" value="'+esc(state.motoQuery)+'" aria-label="Поиск лида МОТО"></label>'
+        +'<label class="search-box">'+icon('search')+'<input id="moto-board-search" type="search" placeholder="Имя, @ник, тег или код" value="'+esc(state.motoQuery)+'" aria-label="Поиск сделки МОТО"></label>'
         +'<div class="view-actions"><button type="button" class="icon-btn" data-action="moto-clear-filters" aria-label="Сбросить фильтры">'+icon('refresh')+'</button></div>'
       +'</div>'
-      +'<div class="board-wrap"><div class="board" id="kanban" tabindex="0" aria-label="Воронка МОТО: Новая заявка, В работе, Предложение отправлено, Ждём оплату, Отвал, Оплачено">'+motoColumnsHTML()+'</div></div>'
-      +'<div class="board-foot"><span class="legend"><i></i> Цветная полоса слева — клиент ждёт ответа в Instagram Direct</span><div class="board-arrows"><span>6 этапов — вправо</span><button class="icon-btn" type="button" data-action="board-left" aria-label="Предыдущие этапы">'+icon('arrowleft')+'</button><button class="icon-btn" type="button" data-action="board-right" aria-label="Следующие этапы">'+icon('arrow')+'</button></div></div>'
+      +'<div class="board-wrap"><div class="board" id="kanban" tabindex="0" aria-label="Доска МОТО">'+motoColumnsHTML()+'</div></div>'
+      +'<div class="board-foot"><span class="legend"><i></i> '+(isCold?'Сделки создаются автоматически после рассылки по ключевой фразе / API':'Новая сделка создаётся автоматически при первом входящем сообщении')+'</span><div class="board-arrows"><span>Все этапы — вправо</span><button class="icon-btn" type="button" data-action="board-left" aria-label="Предыдущие этапы">'+icon('arrowleft')+'</button><button class="icon-btn" type="button" data-action="board-right" aria-label="Следующие этапы">'+icon('arrow')+'</button></div></div>'
       +'</section>';
+  }
+
+  function openMotoOutreachModal(){
+    const coldTags=motoData().tags.filter(function(t){return t.scope==='cold'||t.kind==='cold';});
+    openModal(modalHead('Симуляция рассылки → Холодная воронка','Покажите Алёне, как одинаковый текст рассылки автоматически создаёт сделки на этапе «Рассылка отправлена» с тегом.')+'<form id="moto-outreach-form"><div class="dialog-body">'
+      +'<p class="pill-note" style="margin:0 0 16px">Менеджер отправляет один и тот же текст N контактам с @alena_also или @sofa_also. CRM ловит рассылку по ключевому слову (или через API-эндпоинт рассылки) и сразу создаёт сделки в холодной воронке.</p>'
+      +'<div class="form-grid">'
+        +'<label class="field">С какого аккаунта рассылка<select name="account">'+MOTO_ACCOUNTS.map(function(a){return '<option value="'+a.id+'">'+esc(a.name+' ('+a.handle+')')+'</option>';}).join('')+'</select></label>'
+        +'<label class="field">Сколько получателей (демо)<select name="count"><option value="3">3 получателя</option><option value="5" selected>5 получателей</option><option value="10">10 получателей</option><option value="30">30 получателей (как в примере)</option></select></label>'
+        +'<label class="field full">Текст рассылки<textarea name="text" rows="3" required>Всем привет! Приглашаю вас на нашу вечеринку в честь Нового года — будем снимать праздничные портреты и видео в студии МОТО ✨ Прислать детали?</textarea></label>'
+        +'<label class="field">Тег кампании<select name="tag">'+coldTags.map(function(t){return '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>';}).join('')+'<option value="__new__">+ Новый тег (из поля справа)</option></select></label>'
+        +'<label class="field">Или новый тег кампании<input name="newTag" maxlength="32" placeholder="Например, Вечеринка 2026"></label>'
+      +'</div>'
+    +'</div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">'+icon('send')+' Создать сделки в «Рассылка отправлена»</button></div></form>','620px');
+  }
+  function runMotoOutreach(opts){
+    const count=Math.min(30,Math.max(1,Number(opts.count)||5));
+    const account=opts.account||'alena_also';
+    const text=String(opts.text||'').trim();
+    const matchedRule=matchMotoRule('outgoing',text);
+    let tagId=opts.tag;
+    if(opts.newTag&&opts.newTag.trim())tagId=ensureMotoTag(opts.newTag.trim(),'cold').id;
+    else if(!tagId||tagId==='__new__')tagId=matchedRule?matchedRule.tag:'ny_party';
+    const tagObj=motoTag(tagId);
+    const sampleNames=['Анна Лебедева','Полина Морозова','Ольга Захарова','Ирина Тихонова','Елена Никитина','Светлана Орлова','Ксения Власова','Мария Фёдорова','Вера Романова','Юлия Васильева','Надежда Кузнецова','Таисия Белова','Арина Павлова','Кира Семёнова','Лидия Голубева','Варвара Виноградова','Милана Богданова','Диана Воробьёва','Ульяна Филиппова','Элина Маркова','Регина Тарасова','Злата Козлова','Ника Степанова','Алиса Николаева','Карина Ефимова','Елизавета Макарова','Галина Попова','Оксана Новикова','Римма Яковлева','Снежана Соловьёва'];
+    const created=[];
+    for(let i=0;i<count;i++){
+      const cid=Math.max(0,...motoData().clients.map(function(c){return c.id;}))+1;
+      const id=Math.max(200,...motoData().deals.map(function(d){return d.id;}))+1;
+      const nm=sampleNames[i%sampleNames.length]+(i>=sampleNames.length?' '+(i+1):'');
+      const handle='@outreach_'+(id)+'_demo';
+      motoData().clients.push({id:cid,name:nm,handle:handle,phone:'',email:''});
+      const d={
+        id:id,code:'MT-26-'+String(id).padStart(4,'0'),clientId:cid,pipeline:'cold',stage:'sent',amount:0,paid:0,
+        project:'Рассылка: '+(tagObj?tagObj.name:'Холодный оффер'),account:account,tags:tagObj?[tagObj.id]:[],
+        created:TODAY,wait:0,windowHours:1,reason:'',campaign:tagObj?tagObj.name:'',spam:false,
+        tasks:[{text:'Проверить ответ на рассылку',done:false}],
+        history:[{text:'Автосоздано из рассылки ('+motoAccount(account).handle+')'+(matchedRule?' · правило «'+matchedRule.keyword+'»':''),time:'Сегодня'}],
+        messages:[{side:'event',text:'Автосделка рассылки · тег «'+(tagObj?tagObj.name:'Рассылка')+'»'+(matchedRule?' · ключ «'+matchedRule.keyword+'»':''),time:''},{side:'out',text:text,time:new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'})}]
+      };
+      motoData().deals.push(d);
+      created.push(d);
+    }
+    return created;
+  }
+  function submitMotoOutreach(fd){
+    const created=runMotoOutreach({account:String(fd.get('account')||'alena_also'),count:Number(fd.get('count')||5),text:String(fd.get('text')||''),tag:String(fd.get('tag')||''),newTag:String(fd.get('newTag')||'')});
+    state.motoPipeline='cold';state.motoAccount='all';state.motoTag='all';state.motoWaiting=false;state.motoQuery='';
+    closeModal();afterMutation();toast('Создано сделок в «Рассылка отправлена»: '+created.length);
+  }
+
+  function openMotoRulesModal(){
+    const rules=motoData().rules||[];
+    openModal(modalHead('Правила автосоздания и API · МОТО','Автоматическое распределение по воронкам и тегам по ключевому слову или внешнему API.')+'<div class="dialog-body">'
+      +'<p class="pill-note" style="margin:0 0 16px"><b>Как это работает в боевой CRM:</b> входящие и исходящие сообщения из Instagram (@alena_also, @sofa_also) приходят вебхуком. CRM проверяет ключевые слова и сама кладёт сделку в нужную воронку с тегом. Дополнительно можно выпустить внутренний API-эндпоинт <code>POST /api/moto/outreach/</code> для внешних рассыльщиков и скриптов.</p>'
+      +'<div class="settings-list" style="margin-bottom:18px">'+rules.map(function(r){
+        return '<div class="setting-line"><span><strong>'+esc(r.direction==='outgoing'?'Исходящее (рассылка)':'Входящее (клиент)')+' · ключ «'+esc(r.keyword)+'»</strong><small>→ '+esc(motoPipelineInfo(r.pipeline).name)+' / '+esc(motoStageName(r.stage,r.pipeline))+' · тег '+esc((motoTag(r.tag)||{name:'—'}).name)+'</small></span><button type="button" class="btn btn-glass btn-small" data-moto-toggle-rule="'+esc(r.id)+'">'+(r.active?'Вкл':'Выкл')+'</button></div>';
+      }).join('')+'</div>'
+      +'<form id="moto-rule-form"><div class="form-grid">'
+        +'<label class="field">Тип события<select name="direction"><option value="outgoing">Исходящее (рассылка → Холодная)</option><option value="incoming">Входящее (клиент → Входящие)</option></select></label>'
+        +'<label class="field">Ключевое слово / фраза<input name="keyword" placeholder="Например, вечеринку или сертификат" maxlength="60" required></label>'
+        +'<label class="field full">Автоматический тег<select name="tag">'+motoData().tags.map(function(t){return '<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>';}).join('')+'</select></label>'
+      +'</div><button type="submit" class="btn btn-subtle btn-small" style="margin-top:12px">'+icon('plus')+' Добавить правило</button></form>'
+    +'</div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-action="moto-outreach">'+icon('send')+' Симулировать рассылку</button><button type="button" class="btn btn-primary" data-close="modal">Готово</button></div>','640px');
+  }
+  function toggleMotoRule(ruleId){
+    const r=(motoData().rules||[]).find(function(x){return x.id===ruleId;});
+    if(!r)return;
+    r.active=!r.active;save();openMotoRulesModal();toast(r.active?'Правило включено':'Правило выключено');
+  }
+  function submitMotoRule(fd){
+    const direction=String(fd.get('direction')||'outgoing'),keyword=String(fd.get('keyword')||'').trim(),tag=String(fd.get('tag')||'');
+    if(!keyword){toast('Введите ключевое слово');return;}
+    const pipeline=direction==='outgoing'?'cold':'incoming';
+    const stage=direction==='outgoing'?'sent':'new';
+    motoData().rules.unshift({id:'rule-'+Date.now().toString(36),direction:direction,keyword:keyword,pipeline:pipeline,stage:stage,tag:tag,active:true,note:'Пользовательское правило'});
+    save();openMotoRulesModal();toast('Правило для «'+keyword+'» добавлено');
   }
 
   function motoMessagesHTML(d){
@@ -1038,8 +1214,8 @@
     const ctx='moto-'+context+'-'+d.id,acc=motoAccount(d.account);
     return '<form class="chat-compose" data-moto-chat-form="'+d.id+'" data-context="'+ctx+'">'
       +'<div class="compose-helpers">'
-        +'<button type="button" data-quick="Привет! Отправляю пакеты клиентских съёмок МОТО: Индивидуальная 1 ч — 22 000 ₽, Индивидуальная + Reels — 32 000 ₽, Love Story — 28 000 ₽. Какие даты вам удобны?">Прайс и пакеты</button>'
-        +'<button type="button" data-quick="Подскажите, пожалуйста, какой формат съёмки ближе и на какие числа ориентируетесь? Подберём идеальную студию ✨">Уточнить даты</button>'
+        +'<button type="button" data-quick="Привет! Отправляю пакеты клиентских съёмок МОТО: Портретная 1 ч — 22 000 ₽, Индивидуальная + Reels — 32 000 ₽, Love Story — 28 000 ₽. Какие даты удобны?">Прайс и пакеты</button>'
+        +'<button type="button" data-quick="Всем привет! Приглашаю вас на нашу вечеринку в честь Нового года — будем снимать праздничные портреты и видео в студии МОТО ✨ Прислать детали?">Приглашение на НГ</button>'
         +'<button type="button" data-moto-yookassa="'+d.id+'">Ссылка ЮKassa</button>'
       +'</div>'
       +'<div class="attachment-previews" id="attachments-'+ctx+'">'+attachmentsHTML(ctx)+'</div>'
@@ -1072,26 +1248,28 @@
     const d=motoDeal(state.motoDealId);if(!d)return;
     const c=motoClient(d.clientId),acc=motoAccount(d.account),el=document.getElementById('deal-dialog');
     const activeLink=motoActiveLink(d.id),paidLinks=motoDealLinks(d.id).filter(function(l){return l.status==='succeeded';});
-    el.innerHTML='<header class="dialog-head"><div class="deal-dialog-header"><span class="avatar lg">'+esc(initials(c.name))+'</span><div class="title-area"><h2 id="deal-dialog-title">'+esc(c.name)+'</h2><div class="inline-actions"><span class="order-code">'+d.code+'</span>'+motoTagBadges(d.tags)+'<span class="badge badge-repeat">'+motoStageName(d.stage)+'</span></div></div></div><button type="button" class="icon-btn" data-close="deal-dialog" aria-label="Закрыть лид">'+icon('close')+'</button></header>'
-      +'<div class="detail-mobile-tabs"><button type="button" data-mobile-tab="info" class="'+(state.mobileTab==='info'?'active':'')+'">Лид и ЮKassa</button><button type="button" data-mobile-tab="chat" class="'+(state.mobileTab==='chat'?'active':'')+'">Instagram Direct</button></div>'
+    const stages=motoStagesFor(d.pipeline);
+    el.innerHTML='<header class="dialog-head"><div class="deal-dialog-header"><span class="avatar lg">'+esc(initials(c.name))+'</span><div class="title-area"><h2 id="deal-dialog-title">'+esc(c.name)+'</h2><div class="inline-actions"><span class="order-code">'+d.code+'</span>'+motoPipelineBadge(d.pipeline)+motoTagBadges(d.tags)+'<span class="badge badge-repeat">'+motoStageName(d.stage,d.pipeline)+'</span></div></div></div><button type="button" class="icon-btn" data-close="deal-dialog" aria-label="Закрыть сделку">'+icon('close')+'</button></header>'
+      +'<div class="detail-mobile-tabs"><button type="button" data-mobile-tab="info" class="'+(state.mobileTab==='info'?'active':'')+'">Сделка и ЮKassa</button><button type="button" data-mobile-tab="chat" class="'+(state.mobileTab==='chat'?'active':'')+'">Instagram Direct</button></div>'
       +'<div class="detail-layout"><div class="detail-info">'
-        +'<section class="detail-box"><h3>Лид МОТО</h3><dl class="detail-fields">'
+        +'<section class="detail-box"><h3>Сделка МОТО</h3><dl class="detail-fields">'
           +'<dt>Код заявки</dt><dd class="order-value">'+d.code+'</dd>'
           +'<dt>Клиент</dt><dd><button type="button" class="text-btn" data-moto-client="'+c.id+'">'+esc(c.name)+' '+icon('arrowup')+'</button></dd>'
           +'<dt>Instagram</dt><dd>'+esc(c.handle||'Не указан')+'</dd>'
           +'<dt>Телефон</dt><dd>'+esc(c.phone||'Не указан')+'</dd>'
           +'<dt>Почта (чек)</dt><dd>'+esc(c.email||'Не указана')+'</dd>'
-          +'<dt>Съёмка</dt><dd>'+esc(d.project)+'</dd>'
-          +'<dt>Этап</dt><dd><select class="edit-select" data-moto-deal-stage="'+d.id+'" aria-label="Этап воронки МОТО">'+options(MOTO_STAGES,d.stage)+'</select></dd>'
+          +'<dt>Съёмка / оффер</dt><dd>'+esc(d.project)+'</dd>'
+          +'<dt>Воронка</dt><dd><select class="edit-select" data-moto-deal-pipeline="'+d.id+'" aria-label="Воронка МОТО">'+options(MOTO_PIPELINES,d.pipeline)+'</select></dd>'
+          +'<dt>Этап</dt><dd><select class="edit-select" data-moto-deal-stage="'+d.id+'" aria-label="Этап воронки МОТО">'+options(stages,d.stage)+'</select></dd>'
           +'<dt>Аккаунт IG</dt><dd><select class="edit-select" data-moto-deal-account="'+d.id+'" aria-label="Instagram аккаунт">'+MOTO_ACCOUNTS.map(function(a){return '<option value="'+a.id+'"'+(d.account===a.id?' selected':'')+'>'+esc(a.name+' ('+a.handle+')')+'</option>';}).join('')+'</select></dd>'
           +(d.reason?'<dt>Причина отвала</dt><dd>'+esc(d.reason)+'</dd>':'')
         +'</dl></section>'
-        +'<section class="detail-box"><h3>Теги лида</h3>'
+        +'<section class="detail-box"><h3>'+(d.pipeline==='cold'?'Теги рассылки и съёмки':'Тег вида съёмки')+'</h3>'
           +'<div class="tag-toggle-row">'+motoData().tags.map(function(t){const on=(d.tags||[]).includes(t.id);return '<button type="button" class="tag-toggle kind-'+esc(t.kind||'custom')+(on?' on':'')+'" data-moto-toggle-deal="'+d.id+'" data-moto-toggle-tag="'+esc(t.id)+'" aria-pressed="'+on+'">'+(on?icon('check'):icon('plus'))+' '+esc(t.name)+'</button>';}).join('')+'</div>'
-          +'<form class="tag-inline-form" id="moto-inline-tag-form" data-id="'+d.id+'"><input name="tagName" maxlength="32" placeholder="Добавить свой тег (например, Повторная)" aria-label="Новый тег лида"><button type="submit" class="btn btn-subtle btn-small">Добавить</button></form>'
+          +'<form class="tag-inline-form" id="moto-inline-tag-form" data-id="'+d.id+'"><input name="tagName" maxlength="32" placeholder="Свой тег (например, Студия или НГ-съёмка)" aria-label="Новый тег"><button type="submit" class="btn btn-subtle btn-small">Добавить</button></form>'
         +'</section>'
         +'<section class="detail-box"><h3>Оплата и ЮKassa</h3>'
-          +'<div class="detail-pay-line"><span class="muted">Стоимость съёмки</span><button type="button" class="text-btn" data-moto-edit-amount="'+d.id+'">Изменить</button></div>'
+          +'<div class="detail-pay-line"><span class="muted">Стоимость</span><button type="button" class="text-btn" data-moto-edit-amount="'+d.id+'">Изменить</button></div>'
           +'<div class="detail-total">'+(d.amount?money(d.amount):'Сумма уточняется')+'</div>'
           +'<div class="paid-progress"><span style="width:'+(d.amount?Math.min(100,d.paid/d.amount*100):0)+'%"></span></div>'
           +'<div class="detail-pay-line" style="margin-top:10px"><span class="muted">Оплачено '+money(d.paid)+'</span><span class="green">'+(d.amount?Math.round(d.paid/d.amount*100):0)+'%</span></div>'
@@ -1120,6 +1298,13 @@
       +'</section></div>';
   }
 
+  function changeMotoDealPipeline(dealId,pipelineId){
+    const d=motoDeal(dealId);if(!d||!MOTO_STAGES_BY_PIPELINE[pipelineId]||d.pipeline===pipelineId)return;
+    d.pipeline=pipelineId;
+    d.stage=pipelineId==='cold'?'sent':'new';
+    recordHistory(d,'Перенесена в воронку «'+motoPipelineInfo(pipelineId).name+'»');
+    afterMutation();toast(d.code+' → '+motoPipelineInfo(pipelineId).name);
+  }
   function toggleMotoDealTag(dealId,tagId){
     const d=motoDeal(dealId),t=motoTag(tagId);if(!d||!t)return;
     const idx=d.tags.indexOf(tagId);
@@ -1129,79 +1314,87 @@
   }
   function openMotoTagModal(dealId){
     const d=motoDeal(dealId);if(!d)return;const c=motoClient(d.clientId);
-    openModal(modalHead('Теги лида · МОТО',esc(c.name)+' · '+d.code)+'<form id="moto-tags-modal-form" data-id="'+d.id+'"><div class="dialog-body"><div class="label-checks">'+motoData().tags.map(function(t){return '<label><input type="checkbox" name="tags" value="'+esc(t.id)+'"'+((d.tags||[]).includes(t.id)?' checked':'')+'><span>'+motoTagBadge(t.id)+' <small class="muted">'+esc(t.hint||'')+'</small></span></label>';}).join('')+'</div><label class="field">Новый тег<input name="newTag" maxlength="32" placeholder="Например, Повторная или Срочно"></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Сохранить теги</button></div></form>');
+    openModal(modalHead('Теги съёмки и кампании · МОТО',esc(c.name)+' · '+d.code)+'<form id="moto-tags-modal-form" data-id="'+d.id+'"><div class="dialog-body"><div class="label-checks">'+motoData().tags.map(function(t){return '<label><input type="checkbox" name="tags" value="'+esc(t.id)+'"'+((d.tags||[]).includes(t.id)?' checked':'')+'><span>'+motoTagBadge(t.id)+' <small class="muted">'+esc(t.hint||'')+'</small></span></label>';}).join('')+'</div><label class="field">Новый тег<input name="newTag" maxlength="32" placeholder="Например, Беременность или НГ-вечеринка"></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Сохранить теги</button></div></form>');
   }
   function requestMotoStage(id,stage){
-    const d=motoDeal(id);if(!d||!MOTO_STAGES.some(function(s){return s.id===stage;}))return;
+    const d=motoDeal(id);if(!d)return;
+    const stages=motoStagesFor(d.pipeline);
+    if(!stages.some(function(s){return s.id===stage;}))return;
     if(stage===d.stage)return;
     if(stage==='lost'){
-      openModal(modalHead('Почему лид не состоялся?','Причина попадёт в аналитику МОТО.')+'<form id="moto-lost-form" data-id="'+d.id+'"><div class="dialog-body"><label class="field">Причина отвала<select name="reason" required><option value="">Выберите причину</option>'+MOTO_REASONS.map(function(r){return '<option>'+esc(r)+'</option>';}).join('')+'</select></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Перевести в отвал</button></div></form>');
+      openModal(modalHead('Почему сделка не состоялась?','Причина попадёт в аналитику МОТО.')+'<form id="moto-lost-form" data-id="'+d.id+'"><div class="dialog-body"><label class="field">Причина отвала<select name="reason" required><option value="">Выберите причину</option>'+MOTO_REASONS.map(function(r){return '<option>'+esc(r)+'</option>';}).join('')+'</select></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Перевести в отвал</button></div></form>');
       if(document.getElementById('deal-dialog').open)renderMotoDeal();
       return;
     }
-    if(stage==='paid'&&!d.paid){
+    if((stage==='won'||stage==='paid')&&!d.paid){
       if(document.getElementById('deal-dialog').open)renderMotoDeal();
       openMotoManualPayment(d.id);
       return;
     }
     d.stage=stage;d.reason='';
-    recordHistory(d,'Этап изменён на «'+motoStageName(stage)+'»');
-    if(stage==='proposal')d.messages.push({side:'event',text:'Статус обновлён: Предложение отправлено',time:''});
+    recordHistory(d,'Этап изменён на «'+motoStageName(stage,d.pipeline)+'»');
     afterMutation();
-    toast(d.code+' → '+motoStageName(stage));
+    toast(d.code+' → '+motoStageName(stage,d.pipeline));
   }
   function openMotoNewDeal(stage){
-    const initStage=['paid','lost'].includes(stage)?'new':(stage||'new');
-    openModal(modalHead('Новый лид · МОТО','Клиентская съёмка из Instagram (@alena_also / @sofa_also).')+'<form id="moto-new-deal-form" data-stage="'+esc(initStage)+'"><div class="dialog-body"><div class="form-grid">'
+    const pipe=state.motoPipeline;
+    const stages=motoStagesFor(pipe);
+    const initStage=stages.some(function(s){return s.id===stage&&!['won','paid','lost'].includes(s.id);})?stage:stages[0].id;
+    openModal(modalHead('Новая сделка · МОТО',motoPipelineInfo(pipe).name+' · Instagram (@alena_also / @sofa_also)')+'<form id="moto-new-deal-form" data-stage="'+esc(initStage)+'"><div class="dialog-body"><div class="form-grid">'
       +'<label class="field full">Имя клиента<input name="name" placeholder="Например, Полина Смирнова" maxlength="100" required autocomplete="off"></label>'
       +'<label class="field">Instagram-ник<input name="handle" placeholder="@username" maxlength="80" required></label>'
-      +'<label class="field">На какой аккаунт написали<select name="account">'+MOTO_ACCOUNTS.map(function(a){return '<option value="'+a.id+'"'+(state.motoAccount===a.id?' selected':'')+'>'+esc(a.name+' ('+a.handle+')')+'</option>';}).join('')+'</select></label>'
-      +'<label class="field full">Формат съёмки<input name="project" list="moto-packages-list" placeholder="Индивидуальная съёмка, Love Story, контент…" maxlength="160" required><datalist id="moto-packages-list">'+MOTO_PACKAGES.map(function(p){return '<option value="'+esc(p.name)+'">';}).join('')+'</datalist></label>'
+      +'<label class="field">Аккаунт Instagram<select name="account">'+MOTO_ACCOUNTS.map(function(a){return '<option value="'+a.id+'"'+(state.motoAccount===a.id?' selected':'')+'>'+esc(a.name+' ('+a.handle+')')+'</option>';}).join('')+'</select></label>'
+      +'<label class="field">Воронка<select name="pipeline">'+options(MOTO_PIPELINES,pipe)+'</select></label>'
       +'<label class="field">Стоимость, ₽<input name="amount" type="number" min="0" max="10000000" step="500" placeholder="Можно уточнить позже"></label>'
-      +'<label class="field">Телефон или почта (для чека)<input name="contact" placeholder="+7 … или email"></label>'
-      +'<div class="field full"><span>Теги лида</span><div class="label-checks" style="margin:6px 0 0;grid-template-columns:repeat(3,minmax(0,1fr))">'+motoData().tags.map(function(t){return '<label><input type="checkbox" name="tags" value="'+esc(t.id)+'"'+(t.id==='incoming'?' checked':'')+'><span>'+esc(t.name)+'</span></label>';}).join('')+'</div></div>'
-      +'</div></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Создать лид '+icon('arrow')+'</button></div></form>');
+      +'<label class="field full">Какая съёмка / оффер<input name="project" list="moto-packages-list" placeholder="Портретная, Личный бренд, Новогодняя вечеринка…" maxlength="160" required><datalist id="moto-packages-list">'+MOTO_PACKAGES.map(function(p){return '<option value="'+esc(p.name)+'">';}).join('')+'</datalist></label>'
+      +'<label class="field full">Телефон или почта (для чека ЮKassa)<input name="contact" placeholder="+7 … или email"></label>'
+      +'<div class="field full"><span>Тег съёмки / кампании</span><div class="label-checks" style="margin:6px 0 0;grid-template-columns:repeat(2,minmax(0,1fr))">'+motoData().tags.map(function(t){return '<label><input type="checkbox" name="tags" value="'+esc(t.id)+'"'+((pipe==='cold'&&t.id==='ny_party')||(pipe==='incoming'&&t.id==='portrait')?' checked':'')+'><span>'+esc(t.name)+'</span></label>';}).join('')+'</div></div>'
+      +'</div></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Создать сделку '+icon('arrow')+'</button></div></form>');
   }
   function submitMotoNewDeal(form,fd){
     const name=String(fd.get('name')||'').trim(),project=String(fd.get('project')||'').trim();
     let handle=String(fd.get('handle')||'').trim();
-    if(!name||!project){toast('Введите имя клиента и формат съёмки');return;}
+    if(!name||!project){toast('Введите имя клиента и название съёмки');return;}
     if(handle&&!handle.startsWith('@'))handle='@'+handle;
     const contact=String(fd.get('contact')||'').trim();
     const isEmail=contact.includes('@');
     const cid=Math.max(0,...motoData().clients.map(function(c){return c.id;}))+1;
     motoData().clients.push({id:cid,name:name,handle:handle||'@instagram_client',phone:isEmail?'':contact,email:isEmail?contact:''});
-    const id=Math.max(100,...motoData().deals.map(function(d){return d.id;}))+1;
+    const id=Math.max(200,...motoData().deals.map(function(d){return d.id;}))+1;
     const account=String(fd.get('account')||'alena_also');
+    const pipeline=String(fd.get('pipeline')||state.motoPipeline);
+    const stages=motoStagesFor(pipeline);
+    const stage=stages.some(function(s){return s.id===form.dataset.stage;})?form.dataset.stage:stages[0].id;
     const tags=fd.getAll('tags').filter(function(tid){return motoData().tags.some(function(t){return t.id===tid;});});
-    const stage=MOTO_STAGES.some(function(s){return s.id===form.dataset.stage;})?form.dataset.stage:'new';
-    const d={id:id,code:'MT-26-'+String(id).padStart(4,'0'),clientId:cid,stage:stage,amount:Number(fd.get('amount')||0),paid:0,project:project,account:account,tags:tags.length?tags:['incoming'],created:TODAY,wait:0,windowHours:1,reason:'',spam:false,tasks:[{text:'Уточнить формат и желаемые даты съёмки',done:false}],history:[{text:'Лид МОТО создан вручную ('+motoAccount(account).handle+')',time:'Сегодня'}],messages:[{side:'event',text:'Лид создан в CRM МОТО · аккаунт '+motoAccount(account).handle,time:''}]};
+    const d={id:id,code:'MT-26-'+String(id).padStart(4,'0'),clientId:cid,pipeline:pipeline,stage:stage,amount:Number(fd.get('amount')||0),paid:0,project:project,account:account,tags:tags,created:TODAY,wait:0,windowHours:1,reason:'',campaign:'',spam:false,tasks:[{text:'Уточнить детали и даты',done:false}],history:[{text:'Сделка создана вручную ('+motoPipelineInfo(pipeline).name+', '+motoAccount(account).handle+')',time:'Сегодня'}],messages:[{side:'event',text:'Сделка создана в МОТО · '+motoPipelineInfo(pipeline).name+' · '+motoAccount(account).handle,time:''}]};
     motoData().deals.push(d);
-    state.motoAccount='all';state.motoTag='all';state.motoWaiting=false;state.motoQuery='';
-    closeModal();afterMutation();toast('Создан лид '+d.code);
+    state.motoPipeline=pipeline;state.motoAccount='all';state.motoTag='all';state.motoWaiting=false;state.motoQuery='';
+    closeModal();afterMutation();toast('Создана сделка '+d.code);
   }
 
   function openMotoYooKassaPicker(){
     const eligible=motoBusinessDeals().filter(function(d){return d.stage!=='lost';});
-    openModal(modalHead('Выпустить ссылку ЮKassa','Выберите лид МОТО для создания ссылки на оплату.')+'<form id="moto-yookassa-picker-form"><div class="dialog-body"><label class="field">Сделка / клиент<select name="deal" required>'+eligible.map(function(d){const c=motoClient(d.clientId);return '<option value="'+d.id+'">'+d.code+' · '+esc(c.name)+' ('+esc(c.handle)+') · '+(d.amount?money(d.amount):'сумма не указана')+'</option>';}).join('')+'</select></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Далее '+icon('arrow')+'</button></div></form>');
+    openModal(modalHead('Выпустить ссылку ЮKassa','Выберите сделку МОТО для создания ссылки на оплату.')+'<form id="moto-yookassa-picker-form"><div class="dialog-body"><label class="field">Сделка / клиент<select name="deal" required>'+eligible.map(function(d){const c=motoClient(d.clientId);return '<option value="'+d.id+'">'+d.code+' · '+esc(c.name)+' ('+esc(motoPipelineInfo(d.pipeline).name)+') · '+(d.amount?money(d.amount):'сумма не указана')+'</option>';}).join('')+'</select></label></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Далее '+icon('arrow')+'</button></div></form>');
   }
   function openMotoYooKassaModal(dealId){
     const d=motoDeal(dealId);if(!d)return;
     const c=motoClient(d.clientId),acc=motoAccount(d.account);
     const remaining=d.amount?Math.max(0,d.amount-d.paid):22000;
-    const defaultSum=d.paid?remaining:Math.round(remaining/2)||5000;
+    const defaultSum=d.paid?remaining:(d.pipeline==='cold'?15000:Math.round(remaining/2)||5000);
     const defaultContact=c.email||c.phone||'+7 (999) 000-00-00';
+    const nextStageLabel=d.pipeline==='cold'?'«Назначено»':'«Выставлен счёт»';
+    const paidStageLabel=d.pipeline==='cold'?'«Оплачено»':'«Успешно реализовано»';
     openModal(modalHead('Ссылка на оплату ЮKassa',d.code+' · '+esc(c.name)+' · '+esc(acc.handle))+'<form id="moto-yookassa-form" data-id="'+d.id+'"><div class="dialog-body">'
-      +'<p class="pill-note" style="margin:0 0 16px">Как в основной ALSO CRM: выбор магазина ЮKassa (ИП Алёны или ИП Софьи), чек 54-ФЗ и автоматическое обновление статуса при оплате.</p>'
+      +'<p class="pill-note" style="margin:0 0 16px">Как в основной ALSO CRM: выбор магазина ЮKassa (ИП Алёны или ИП Софьи), чек 54-ФЗ и автопереход на '+paidStageLabel+' после оплаты.</p>'
       +'<div class="form-grid">'
         +'<label class="field full">Получатель (магазин ЮKassa)<select name="issuer" required>'+MOTO_ISSUERS.map(function(i){return '<option value="'+i.id+'"'+(i.id===acc.issuer?' selected':'')+'>'+esc(i.name)+'</option>';}).join('')+'</select></label>'
         +'<label class="field">Сумма к оплате, ₽<input name="amount" type="number" min="1" max="10000000" step="1" value="'+defaultSum+'" required></label>'
-        +'<label class="field">Назначение платежа<input name="note" value="'+esc(d.paid?'Доплата за съёмку':'Предоплата за съёмку · '+d.project).slice(0,120)+'" maxlength="128" required></label>'
+        +'<label class="field">Назначение платежа<input name="note" value="'+esc(d.paid?'Доплата за съёмку':'Оплата · '+d.project).slice(0,120)+'" maxlength="128" required></label>'
         +'<label class="field full">Почта или телефон для чека 54-ФЗ<input name="receiptContact" value="'+esc(defaultContact)+'" placeholder="email@example.com или +7…" required></label>'
       +'</div>'
       +'<label class="check-row" style="margin-top:8px"><input type="checkbox" name="sendToChat" checked> Сразу отправить ссылку в Instagram Direct ('+esc(acc.handle)+')</label>'
-      +'<label class="check-row"><input type="checkbox" name="moveStage" checked> Перевести сделку на этап «Ждём оплату»</label>'
-      +'<p class="hint">'+icon('info')+'<span>Демонстрационная ссылка ЮKassa: после создания можно нажать «Симулировать оплату», чтобы проверить автопереход в «Оплачено».</span></p>'
+      +'<label class="check-row"><input type="checkbox" name="moveStage" checked> Перевести сделку на этап '+nextStageLabel+'</label>'
+      +'<p class="hint">'+icon('info')+'<span>После создания можно нажать «Симулировать оплату», чтобы проверить автопереход в '+paidStageLabel+'.</span></p>'
     +'</div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">'+icon('link')+' Выпустить ссылку</button></div></form>');
   }
   function createMotoYooKassaLink(d,opts){
@@ -1218,9 +1411,14 @@
     if(opts.sendToChat){
       appendMotoMessage(d,'Ссылка на оплату ('+money(amount)+'): '+link.url+'\nЧек 54-ФЗ придёт автоматически после оплаты ✨',[]);
     }
-    if(opts.moveStage&&['new','work','proposal'].includes(d.stage)){
-      d.stage='awaiting_payment';
-      recordHistory(d,'Этап автоматически изменён на «Ждём оплату»');
+    if(opts.moveStage){
+      if(d.pipeline==='incoming'&&['new','work'].includes(d.stage)){
+        d.stage='invoice';
+        recordHistory(d,'Этап автоматически изменён на «Выставлен счёт»');
+      }else if(d.pipeline==='cold'&&['sent','interest','hot'].includes(d.stage)){
+        d.stage='scheduled';
+        recordHistory(d,'Этап автоматически изменён на «Назначено»');
+      }
     }
     return link;
   }
@@ -1243,10 +1441,12 @@
     link.status='succeeded';link.paidOn=TODAY;
     d.paid=(d.paid||0)+link.amount;
     if(d.amount<d.paid)d.amount=d.paid;
-    d.stage='paid';d.reason='';
+    const finalStage=motoWonStage(d.pipeline);
+    d.stage=finalStage;d.reason='';
+    const finalLabel=motoStageName(finalStage,d.pipeline);
     recordHistory(d,'Оплата подтверждена ЮKassa · '+money(link.amount)+' ('+motoIssuer(link.issuer).short+') · чек 54-ФЗ');
-    d.messages.push({side:'event',text:'Оплачено через ЮKassa · '+money(link.amount)+' · этап → Оплачено',time:''});
-    afterMutation();toast('Оплата ЮKassa подтверждена · '+d.code+' → Оплачено');
+    d.messages.push({side:'event',text:'Оплачено через ЮKassa · '+money(link.amount)+' · этап → '+finalLabel,time:''});
+    afterMutation();toast('Оплата ЮKassa подтверждена · '+d.code+' → '+finalLabel);
   }
   function cancelMotoYooKassaLink(linkId){
     const link=motoData().paymentLinks.find(function(l){return l.id===linkId;});
@@ -1257,7 +1457,7 @@
     afterMutation();toast('Ссылка ЮKassa отменена');
   }
   function openMotoReusableLinkModal(){
-    openModal(modalHead('Новая постоянная ссылка ЮKassa','Многоразовая ссылка для предоплаты, пакета или сертификата (как в ALSO CRM).')+'<form id="moto-reusable-form"><div class="dialog-body"><div class="form-grid"><label class="field full">Что оплачивает клиент<input name="title" placeholder="Например, Бронь съёмки · 5 000 ₽" maxlength="128" required></label><label class="field">Сумма, ₽<input name="amount" type="number" min="1" max="10000000" step="1" value="5000" required></label><label class="field">Получатель (ЮKassa)<select name="issuer">'+MOTO_ISSUERS.map(function(i){return '<option value="'+i.id+'">'+esc(i.short)+'</option>';}).join('')+'</select></label></div><p class="hint">'+icon('info')+'<span>Клиент вводит имя и почту/телефон для чека 54-ФЗ и сразу переходит в ЮKassa.</span></p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Создать ссылку</button></div></form>');
+    openModal(modalHead('Новая постоянная ссылка ЮKassa','Многоразовая ссылка для предоплаты, билета на вечеринку или сертификата (как в ALSO CRM).')+'<form id="moto-reusable-form"><div class="dialog-body"><div class="form-grid"><label class="field full">Что оплачивает клиент<input name="title" placeholder="Например, Новогодняя вечеринка МОТО · 15 000 ₽" maxlength="128" required></label><label class="field">Сумма, ₽<input name="amount" type="number" min="1" max="10000000" step="1" value="5000" required></label><label class="field">Получатель (ЮKassa)<select name="issuer">'+MOTO_ISSUERS.map(function(i){return '<option value="'+i.id+'">'+esc(i.short)+'</option>';}).join('')+'</select></label></div><p class="hint">'+icon('info')+'<span>Клиент вводит имя и почту/телефон для чека 54-ФЗ и сразу переходит в ЮKassa.</span></p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="submit" class="btn btn-primary">Создать ссылку</button></div></form>');
   }
   function submitMotoReusableLink(fd){
     const title=String(fd.get('title')||'').trim(),amount=Number(fd.get('amount'));
@@ -1284,10 +1484,13 @@
   function submitMotoManualPayment(form,fd){
     const d=motoDeal(form.dataset.id),amount=Number(fd.get('amount'));
     if(!d||!(amount>0)){toast('Проверьте сумму');return;}
-    d.paid=(d.paid||0)+amount;if(d.amount<d.paid)d.amount=d.paid;d.stage='paid';d.reason='';
+    d.paid=(d.paid||0)+amount;if(d.amount<d.paid)d.amount=d.paid;
+    const finalStage=motoWonStage(d.pipeline);
+    d.stage=finalStage;d.reason='';
+    const finalLabel=motoStageName(finalStage,d.pipeline);
     recordHistory(d,'Записана оплата '+money(amount)+' · '+String(fd.get('method')||''));
-    d.messages.push({side:'event',text:'Оплата подтверждена · '+money(amount)+' · этап → Оплачено',time:''});
-    closeModal();afterMutation();toast('Оплата отмечена · '+d.code+' → Оплачено');
+    d.messages.push({side:'event',text:'Оплата подтверждена · '+money(amount)+' · этап → '+finalLabel,time:''});
+    closeModal();afterMutation();toast('Оплата отмечена · '+d.code+' → '+finalLabel);
   }
   function openMotoAmount(dealId){
     const d=motoDeal(dealId);if(!d)return;
@@ -1295,7 +1498,7 @@
   }
   function confirmMotoSpam(dealId){
     const d=motoDeal(dealId);if(!d)return;
-    openModal(modalHead('Перенести диалог Instagram в спам?',esc(motoClient(d.clientId).name))+'<div class="dialog-body"><p class="page-description">Диалог исчезнет из воронки МОТО и напоминаний об ответе. Его можно вернуть из вкладки «Спам».</p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="button" class="btn btn-primary" data-moto-confirm-spam="'+d.id+'">'+icon('ban')+' В спам</button></div>');
+    openModal(modalHead('Перенести диалог Instagram в спам?',esc(motoClient(d.clientId).name))+'<div class="dialog-body"><p class="page-description">Диалог исчезнет из воронок МОТО и напоминаний об ответе. Его можно вернуть из вкладки «Спам».</p></div><div class="dialog-footer"><button type="button" class="btn btn-glass" data-close="modal">Отмена</button><button type="button" class="btn btn-primary" data-moto-confirm-spam="'+d.id+'">'+icon('ban')+' В спам</button></div>');
   }
 
   function motoConversations(){
@@ -1305,6 +1508,7 @@
       if(!c||d.spam)return false;
       if(state.motoInboxTab==='waiting'&&!(d.wait>0))return false;
       if(state.motoAccount!=='all'&&d.account!==state.motoAccount)return false;
+      if(state.motoInboxPipeline!=='all'&&d.pipeline!==state.motoInboxPipeline)return false;
       if(state.motoInboxTag!=='all'&&!(d.tags||[]).includes(state.motoInboxTag))return false;
       return !q||[c.name,c.handle,d.code,d.project].join(' ').toLowerCase().includes(q);
     }).sort(function(a,b){return b.wait-a.wait||b.id-a.id;});
@@ -1321,7 +1525,7 @@
         +'<span class="conversation-content">'
           +'<span class="conversation-line"><strong>'+esc(c.name)+'</strong><time>'+esc(last?last.time:'')+'</time></span>'
           +'<p>'+esc(last?(last.text||attachmentSummary(last.attachments)):'Новый диалог')+'</p>'
-          +'<span class="conversation-labels">'+motoTagBadges(item.tags)+'</span>'
+          +'<span class="conversation-labels">'+motoPipelineBadge(item.pipeline)+motoTagBadges(item.tags)+'</span>'
           +'<span class="account-label">'+motoIgPill(item.account)+(item.wait&&!isSpam?'<span class="unread">'+item.wait+' мин</span>':'')+'</span>'
         +'</span></button>';
     }).join('');
@@ -1330,7 +1534,7 @@
       return '<div class="chat-head">'
         +'<button type="button" class="icon-btn inbox-back" data-action="moto-inbox-back" aria-label="К списку чатов">'+icon('arrowleft')+'</button>'
         +'<span class="avatar">'+esc(initials(c.name))+'</span>'
-        +'<div class="chat-person"><h3>'+esc(c.name)+' <span class="muted small">'+esc(c.handle)+'</span></h3><p>'+d.code+' · '+esc(motoStageName(d.stage))+' · аккаунт '+esc(acc.handle)+'</p></div>'
+        +'<div class="chat-person"><h3>'+esc(c.name)+' <span class="muted small">'+esc(c.handle)+'</span></h3><p>'+d.code+' · '+esc(motoPipelineInfo(d.pipeline).name)+' · '+esc(motoStageName(d.stage,d.pipeline))+'</p></div>'
         +'<div class="chat-head-actions">'
           +(isSpam?'<button type="button" class="btn btn-glass btn-small" data-moto-restore-spam="'+d.id+'">'+icon('refresh')+' Не спам</button>'
             :'<button type="button" class="btn btn-glass btn-small" data-moto-open-tags="'+d.id+'">Теги</button>'
@@ -1338,12 +1542,12 @@
             +'<button type="button" class="icon-btn" data-moto-spam-deal="'+d.id+'" aria-label="В спам" title="В спам">'+icon('ban')+'</button>'
             +'<button type="button" class="btn btn-glass btn-small" data-moto-deal="'+d.id+'">Сделка '+icon('arrowup')+'</button>')
         +'</div></div>'
-        +'<div class="chat-group-strip">'+motoIgPill(d.account)+'<span style="margin-left:auto">'+motoWindowPill(d.windowHours)+'</span></div>'
+        +'<div class="chat-group-strip">'+motoIgPill(d.account)+' '+motoPipelineBadge(d.pipeline)+'<span style="margin-left:auto">'+motoWindowPill(d.windowHours)+'</span></div>'
         +'<div class="messages" id="inbox-messages">'+motoMessagesHTML(d)+'</div>'
-        +(isSpam?'<div class="chat-compose"><p class="pill-note">Спам исключён из воронки МОТО и напоминаний. Можно вернуть кнопкой «Не спам».</p></div>':motoComposeHTML(d,'inbox'));
+        +(isSpam?'<div class="chat-compose"><p class="pill-note">Спам исключён из воронок МОТО и напоминаний. Можно вернуть кнопкой «Не спам».</p></div>':motoComposeHTML(d,'inbox'));
     })():'<div class="list-empty">'+(isSpam?'Папка спама пуста':'По этим фильтрам диалогов в Instagram нет.')+'</div>';
     return '<section class="screen">'
-      +titleBlock('ДВА АККАУНТА INSTAGRAM. ОДНО ОКНО.','Инста-чаты МОТО','Переписки из @alena_also и @sofa_also с ответом от исходного аккаунта и быстрой отправкой ссылок ЮKassa.','<label class="account-control">'+icon('instagram')+'<select class="clean-select" id="moto-inbox-account" aria-label="Фильтр аккаунта Instagram">'+options([{id:'all',name:'Оба аккаунта (@alena_also, @sofa_also)'}].concat(MOTO_ACCOUNTS.map(function(a){return {id:a.id,name:a.name+' ('+a.handle+')'};})),state.motoAccount)+'</select></label>')
+      +titleBlock('ДВА АККАУНТА INSTAGRAM. ОДНО ОКНО.','Инста-чаты МОТО','Переписки из @alena_also и @sofa_also по обеим воронкам (Входящие и Холодная/рассылки).','<label class="account-control">'+icon('instagram')+'<select class="clean-select" id="moto-inbox-account" aria-label="Фильтр аккаунта Instagram">'+options([{id:'all',name:'Оба аккаунта (@alena_also, @sofa_also)'}].concat(MOTO_ACCOUNTS.map(function(a){return {id:a.id,name:a.name+' ('+a.handle+')'};})),state.motoAccount)+'</select></label>')
       +'<div class="glass inbox-layout '+(state.motoInboxOpen?'conversation-open':'')+'">'
         +'<div class="inbox-list"><div class="inbox-list-top">'
           +'<div class="segmented">'
@@ -1351,11 +1555,11 @@
             +'<button type="button" data-moto-inbox-tab="waiting" class="'+(state.motoInboxTab==='waiting'?'selected':'')+'">Ждут <span class="tab-number">'+motoBusinessDeals().filter(function(x){return x.wait>0;}).length+'</span></button>'
             +'<button type="button" data-moto-inbox-tab="spam" class="'+(isSpam?'selected':'')+'">Спам <span class="tab-number">'+spam.length+'</span></button>'
           +'</div>'
-          +(!isSpam?'<div class="inbox-filter-fields"><label class="field">Тег лида<select id="moto-inbox-tag" aria-label="Фильтр чатов по тегу">'+options([{id:'all',name:'Все теги'}].concat(motoData().tags),state.motoInboxTag)+'</select></label><label class="field">Поиск<input type="search" id="moto-inbox-search" aria-label="Поиск чатов МОТО" placeholder="Имя или @ник" value="'+esc(state.motoInboxQuery)+'"></label></div>':'')
+          +(!isSpam?'<div class="inbox-filter-fields"><label class="field">Воронка<select id="moto-inbox-pipeline" aria-label="Фильтр чатов по воронке">'+options([{id:'all',name:'Обе воронки'}].concat(MOTO_PIPELINES),state.motoInboxPipeline)+'</select></label><label class="field">Тег<select id="moto-inbox-tag" aria-label="Фильтр чатов по тегу">'+options([{id:'all',name:'Все теги'}].concat(motoData().tags),state.motoInboxTag)+'</select></label><label class="field" style="grid-column:1/-1">Поиск<input type="search" id="moto-inbox-search" aria-label="Поиск чатов МОТО" placeholder="Имя, @ник или код" value="'+esc(state.motoInboxQuery)+'"></label></div>':'')
         +'</div>'+(items||'<div class="list-empty">Нет диалогов</div>')+'</div>'
         +'<div class="inbox-detail">'+detail+'</div>'
       +'</div>'
-      +'<p class="hint">'+icon('info')+'<span>В рабочей CRM Instagram Direct подключается через Zernio / Meta API для Business/Creator-аккаунтов (@alena_also и @sofa_also). Ответы отправляются от исходного аккаунта.</span></p>'
+      +'<p class="hint">'+icon('info')+'<span>В рабочей CRM переписки приходят через Zernio / Meta API. Ответ отправляется от исходного аккаунта (@alena_also или @sofa_also).</span></p>'
       +'</section>';
   }
 
@@ -1372,23 +1576,24 @@
       const ds=motoBusinessDeals().filter(function(d){return d.clientId===c.id;});
       const tags=[...new Set(ds.reduce(function(acc,d){return acc.concat(d.tags||[]);},[]))];
       const paid=ds.reduce(function(sum,d){return sum+d.paid;},0);
-      return '<tr><td><button type="button" class="table-link client-cell" data-moto-client="'+c.id+'"><span class="avatar">'+esc(initials(c.name))+'</span><span><strong>'+esc(c.name)+'</strong><small>'+esc(c.handle)+'</small></span></button></td><td><span class="tag-list">'+motoTagBadges(tags)+'</span></td><td class="client-hide-mobile">'+motoIgPill(ds[0].account)+'</td><td>'+ds.length+'</td><td class="money">'+money(paid)+'</td><td class="client-hide-mobile"><span class="badge badge-repeat">'+esc(motoStageName(ds[0].stage))+'</span></td><td><button type="button" class="icon-btn" data-moto-client="'+c.id+'" aria-label="Открыть клиента '+esc(c.name)+'">'+icon('arrowup')+'</button></td></tr>';
+      return '<tr><td><button type="button" class="table-link client-cell" data-moto-client="'+c.id+'"><span class="avatar">'+esc(initials(c.name))+'</span><span><strong>'+esc(c.name)+'</strong><small>'+esc(c.handle)+'</small></span></button></td><td><span class="tag-list">'+motoPipelineBadge(ds[0].pipeline)+motoTagBadges(tags)+'</span></td><td class="client-hide-mobile">'+motoIgPill(ds[0].account)+'</td><td>'+ds.length+'</td><td class="money">'+money(paid)+'</td><td class="client-hide-mobile"><span class="badge badge-repeat">'+esc(motoStageName(ds[0].stage,ds[0].pipeline))+'</span></td><td><button type="button" class="icon-btn" data-moto-client="'+c.id+'" aria-label="Открыть клиента '+esc(c.name)+'">'+icon('arrowup')+'</button></td></tr>';
     }).join(''):'<tr><td colspan="7" class="list-empty">Клиенты МОТО не найдены. Измените тег или поиск.</td></tr>';
   }
   function renderMotoClients(){
     const allDeals=motoBusinessDeals();
-    const cards=[{id:'all',name:'Все клиенты',count:motoData().clients.filter(function(c){return allDeals.some(function(d){return d.clientId===c.id;});}).length}].concat(MOTO_DEFAULT_TAGS.map(function(t){return {id:t.id,name:t.name,kind:t.kind,count:allDeals.filter(function(d){return (d.tags||[]).includes(t.id);}).length};}));
+    const topTags=['portrait','brand','ny_party'];
+    const cards=[{id:'all',name:'Все клиенты',count:motoData().clients.filter(function(c){return allDeals.some(function(d){return d.clientId===c.id;});}).length}].concat(topTags.map(function(tid){const t=motoTag(tid);return {id:tid,name:t?t.name:tid,kind:t?t.kind:'custom',count:allDeals.filter(function(d){return (d.tags||[]).includes(tid);}).length};}));
     return '<section class="screen">'
-      +titleBlock('БАЗА КЛИЕНТСКИХ СЪЁМОК','Клиенты МОТО','Контакты из Instagram, теги лидов и история съёмок.','<button type="button" class="btn btn-primary" data-action="moto-new-deal">'+icon('plus')+' <span>Новый лид</span></button>')
-      +'<div class="segment-grid">'+cards.map(function(c){return '<button type="button" class="glass segment-mini" data-moto-client-filter="'+esc(c.id)+'"><div>'+(c.kind?motoTagBadge(c.id):'<span class="badge badge-repeat">База МОТО</span>')+'<strong>'+c.count+'</strong></div><small>'+(c.id==='all'?'клиентов<br>в МОТО':'лидов с тегом<br>«'+esc(c.name)+'»')+'</small></button>';}).join('')+'</div>'
+      +titleBlock('БАЗА КЛИЕНТСКИХ СЪЁМОК','Клиенты МОТО','Контакты из Instagram, теги видов съёмок и рассылок.','<button type="button" class="btn btn-primary" data-action="moto-new-deal">'+icon('plus')+' <span>Новая сделка</span></button>')
+      +'<div class="segment-grid">'+cards.map(function(c){return '<button type="button" class="glass segment-mini" data-moto-client-filter="'+esc(c.id)+'"><div>'+(c.kind?motoTagBadge(c.id):'<span class="badge badge-repeat">База МОТО</span>')+'<strong>'+c.count+'</strong></div><small>'+(c.id==='all'?'клиентов<br>в МОТО':'сделок с тегом<br>«'+esc(c.name)+'»')+'</small></button>';}).join('')+'</div>'
       +'<div class="filters"><select class="filter-select" id="moto-client-tag" aria-label="Фильтр по тегу">'+options([{id:'all',name:'Все теги'}].concat(motoData().tags),state.motoClientTag)+'</select><label class="search-box">'+icon('search')+'<input id="moto-client-search" type="search" placeholder="Имя, @ник или телефон" value="'+esc(state.motoClientQuery)+'" aria-label="Поиск клиента МОТО"></label></div>'
-      +'<div class="glass table-wrap"><table class="data-table"><thead><tr><th>Клиент / Instagram</th><th>Теги</th><th class="client-hide-mobile">Аккаунт</th><th>Съёмок</th><th>Оплачено</th><th class="client-hide-mobile">Этап</th><th><span class="sr-only">Открыть</span></th></tr></thead><tbody id="moto-client-rows">'+motoClientRows()+'</tbody></table></div>'
+      +'<div class="glass table-wrap"><table class="data-table"><thead><tr><th>Клиент / Instagram</th><th>Воронка и теги</th><th class="client-hide-mobile">Аккаунт</th><th>Сделок</th><th>Оплачено</th><th class="client-hide-mobile">Этап</th><th><span class="sr-only">Открыть</span></th></tr></thead><tbody id="moto-client-rows">'+motoClientRows()+'</tbody></table></div>'
       +'</section>';
   }
   function openMotoClient(id){
     const c=motoClient(id);if(!c)return;
     const ds=motoBusinessDeals().filter(function(d){return d.clientId===c.id;});
-    openModal(modalHead(esc(c.name),'Клиент МОТО · '+esc(c.handle))+'<div class="dialog-body"><form id="moto-client-form" data-id="'+c.id+'"><div class="form-grid"><label class="field">Instagram<input name="handle" value="'+esc(c.handle||'')+'"></label><label class="field">Телефон<input name="phone" value="'+esc(c.phone||'')+'" placeholder="+7 …"></label><label class="field full">Почта для чека 54-ФЗ<input name="email" type="email" value="'+esc(c.email||'')+'" placeholder="email@example.com"></label></div><button type="submit" class="btn btn-subtle btn-small" style="margin:14px 0 22px">'+icon('check')+' Сохранить контакты</button></form><div class="panel-head" style="margin:0 0 12px"><h3 class="panel-title">Съёмки и заявки</h3></div>'+ds.map(function(d){return '<div class="client-history"><span><button type="button" data-moto-client-history="'+d.id+'">'+d.code+' · '+esc(d.project)+'</button><small>'+esc(motoStageName(d.stage))+' · '+esc(motoAccount(d.account).handle)+'</small></span><strong>'+(d.amount?money(d.amount):'—')+'</strong></div>';}).join('')+'</div><div class="dialog-footer"><button type="button" class="btn btn-primary" data-close="modal">Закрыть</button></div>');
+    openModal(modalHead(esc(c.name),'Клиент МОТО · '+esc(c.handle))+'<div class="dialog-body"><form id="moto-client-form" data-id="'+c.id+'"><div class="form-grid"><label class="field">Instagram<input name="handle" value="'+esc(c.handle||'')+'"></label><label class="field">Телефон<input name="phone" value="'+esc(c.phone||'')+'" placeholder="+7 …"></label><label class="field full">Почта для чека 54-ФЗ<input name="email" type="email" value="'+esc(c.email||'')+'" placeholder="email@example.com"></label></div><button type="submit" class="btn btn-subtle btn-small" style="margin:14px 0 22px">'+icon('check')+' Сохранить контакты</button></form><div class="panel-head" style="margin:0 0 12px"><h3 class="panel-title">Сделки и рассылки</h3></div>'+ds.map(function(d){return '<div class="client-history"><span><button type="button" data-moto-client-history="'+d.id+'">'+d.code+' · '+esc(d.project)+'</button><small>'+esc(motoPipelineInfo(d.pipeline).name)+' · '+esc(motoStageName(d.stage,d.pipeline))+' · '+esc(motoAccount(d.account).handle)+'</small></span><strong>'+(d.amount?money(d.amount):'—')+'</strong></div>';}).join('')+'</div><div class="dialog-footer"><button type="button" class="btn btn-primary" data-close="modal">Закрыть</button></div>');
   }
 
   function renderMotoPayments(){
@@ -1396,7 +1601,7 @@
     const paidSum=links.filter(function(l){return l.status==='succeeded';}).reduce(function(s,l){return s+l.amount;},0);
     const pendingLinks=links.filter(function(l){return l.status==='pending';});
     return '<section class="screen">'
-      +titleBlock('ОНЛАЙН-ОПЛАТА · ЧЕКИ 54-ФЗ','ЮKassa · МОТО','Ссылки на оплату по сделкам и постоянные ссылки — та же схема подключения, что в основной ALSO CRM.','<button type="button" class="btn btn-glass" data-action="moto-new-reusable">'+icon('plus')+' <span>Постоянная ссылка</span></button><button type="button" class="btn btn-primary" data-action="moto-new-yookassa">'+icon('link')+' <span>Ссылка по сделке</span></button>')
+      +titleBlock('ОНЛАЙН-ОПЛАТА · ЧЕКИ 54-ФЗ','ЮKassa · МОТО','Ссылки на оплату по сделкам обеих воронок и постоянные ссылки — та же схема подключения, что в основной ALSO CRM.','<button type="button" class="btn btn-glass" data-action="moto-new-reusable">'+icon('plus')+' <span>Постоянная ссылка</span></button><button type="button" class="btn btn-primary" data-action="moto-new-yookassa">'+icon('link')+' <span>Ссылка по сделке</span></button>')
       +'<div class="summary-strip">'
         +'<div class="summary-item highlight glass"><div><div class="metric-label">Оплачено через ЮKassa</div><div class="metric-value">'+money(paidSum)+'</div><div class="metric-note">'+links.filter(function(l){return l.status==='succeeded';}).length+' подтверждённых платежей</div></div><div class="metric-icon">'+icon('wallet')+'</div></div>'
         +'<div class="summary-item glass"><div><div class="metric-label">Ожидают оплаты</div><div class="metric-value">'+money(pendingLinks.reduce(function(s,l){return s+l.amount;},0))+'</div><div class="metric-note">'+pendingLinks.length+' активных ссылок</div></div><div class="metric-icon">'+icon('clock')+'</div></div>'
@@ -1407,10 +1612,10 @@
       +links.map(function(l){
         const d=motoDeal(l.dealId),c=d?motoClient(d.clientId):null;
         const badge=l.status==='succeeded'?'<span class="badge badge-green">Оплачено</span>':l.status==='canceled'?'<span class="badge badge-red">Отменена</span>':'<span class="badge badge-amber">Ожидает оплаты</span>';
-        return '<tr><td>'+(d?'<button type="button" class="table-link" data-moto-deal="'+d.id+'"><strong>'+d.code+'</strong> · '+esc(c?c.name:'')+'</button><small class="ledger-client">'+esc(l.note)+'</small>':'—')+'</td><td>'+esc(motoIssuer(l.issuer).short)+'</td><td class="money">'+money(l.amount)+'</td><td>'+badge+'</td><td><div class="inline-actions"><button type="button" class="btn btn-glass btn-small" data-moto-copy-link="'+esc(l.url)+'">'+icon('copy')+' Ссылка</button>'+(l.status==='pending'?'<button type="button" class="btn btn-primary btn-small" data-moto-simulate-pay="'+esc(l.id)+'">'+icon('check')+' Оплатить (демо)</button>':'')+'</div></td></tr>';
+        return '<tr><td>'+(d?'<button type="button" class="table-link" data-moto-deal="'+d.id+'"><strong>'+d.code+'</strong> · '+esc(c?c.name:'')+'</button><small class="ledger-client">'+esc(motoPipelineInfo(d.pipeline).name)+' · '+esc(l.note)+'</small>':'—')+'</td><td>'+esc(motoIssuer(l.issuer).short)+'</td><td class="money">'+money(l.amount)+'</td><td>'+badge+'</td><td><div class="inline-actions"><button type="button" class="btn btn-glass btn-small" data-moto-copy-link="'+esc(l.url)+'">'+icon('copy')+' Ссылка</button>'+(l.status==='pending'?'<button type="button" class="btn btn-primary btn-small" data-moto-simulate-pay="'+esc(l.id)+'">'+icon('check')+' Оплатить (демо)</button>':'')+'</div></td></tr>';
       }).join('')
       +'</tbody></table></div></div>'
-      +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">Постоянные ссылки на оплату</h2><span class="muted small">Многоразовые · для брони, пакетов и сертификатов</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Назначение</th><th>Получатель</th><th>Сумма</th><th>Оплат</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'
+      +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">Постоянные ссылки на оплату</h2><span class="muted small">Многоразовые · для брони, вечеринок, пакетов и сертификатов</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Назначение</th><th>Получатель</th><th>Сумма</th><th>Оплат</th><th>Статус</th><th>Действия</th></tr></thead><tbody>'
       +reusable.map(function(r){
         return '<tr><td><strong>'+esc(r.title)+'</strong><small class="ledger-client">'+esc(r.url)+'</small></td><td>'+esc(motoIssuer(r.issuer).short)+'</td><td class="money">'+money(r.amount)+'</td><td>'+r.paidCount+'</td><td><span class="badge '+(r.enabled?'badge-green':'badge-repeat')+'">'+(r.enabled?'Активна':'Выключена')+'</span></td><td><div class="inline-actions"><button type="button" class="btn btn-glass btn-small" data-moto-copy-link="'+esc(r.url)+'">'+icon('copy')+' Копировать</button>'+(r.enabled?'<button type="button" class="btn btn-subtle btn-small" data-moto-demo-reusable-pay="'+esc(r.id)+'">+1 демо-оплата</button>':'')+'<button type="button" class="text-btn" data-moto-toggle-reusable="'+esc(r.id)+'">'+(r.enabled?'Отключить':'Включить')+'</button></div></td></tr>';
       }).join('')
@@ -1420,37 +1625,40 @@
   }
 
   function renderMotoAnalytics(){
-    const all=motoBusinessDeals(),paidDeals=all.filter(function(d){return d.stage==='paid'||d.paid>0;}),paidTotal=all.reduce(function(s,d){return s+d.paid;},0);
+    const all=motoBusinessDeals(),paidDeals=all.filter(function(d){return motoIsWon(d)||d.paid>0;}),paidTotal=all.reduce(function(s,d){return s+d.paid;},0);
     const conv=all.length?Math.round(paidDeals.length/all.length*100):0;
-    const reasons=MOTO_REASONS.map(function(r){return {name:r,count:all.filter(function(d){return d.stage==='lost'&&d.reason===r;}).length};}).filter(function(r){return r.count;});
-    const maxReason=Math.max(1,...reasons.map(function(r){return r.count;}));
+    const incDeals=all.filter(function(d){return d.pipeline==='incoming';}),coldDeals=all.filter(function(d){return d.pipeline==='cold';});
     return '<section class="screen analytics-screen">'
-      +titleBlock('ЦИФРЫ ПО КЛИЕНТСКИМ СЪЁМКАМ','Аналитика МОТО','Лиды, конверсия и выручка в разрезе @alena_also, @sofa_also и тегов.','<button type="button" class="btn btn-glass" data-action="moto-export-analytics">'+icon('download')+' <span class="desktop-label">Выгрузить CSV</span></button>')
+      +titleBlock('ЦИФРЫ ПО ДВУМ ВОРОНКАМ МОТО','Аналитика МОТО','Входящие заявки и холодная воронка рассылок в разрезе @alena_also, @sofa_also и тегов.','<button type="button" class="btn btn-glass" data-action="moto-export-analytics">'+icon('download')+' <span class="desktop-label">Выгрузить CSV</span></button>')
       +'<div class="analytics-kpis">'
-        +'<div class="summary-item glass"><div class="kpi-top"><span>Всего лидов</span>'+icon('users')+'</div><div class="metric-value">'+all.length+'</div><div class="metric-note">Из 2 инстаграмов (без спама)</div></div>'
-        +'<div class="summary-item glass"><div class="kpi-top"><span>Оплачено съёмок</span>'+icon('bag')+'</div><div class="metric-value">'+paidDeals.length+'</div><div class="metric-note">Ждут оплату: '+all.filter(function(d){return d.stage==='awaiting_payment';}).length+'</div></div>'
+        +'<div class="summary-item glass"><div class="kpi-top"><span>Всего сделок</span>'+icon('users')+'</div><div class="metric-value">'+all.length+'</div><div class="metric-note">Входящие: '+incDeals.length+' · Холодная: '+coldDeals.length+'</div></div>'
+        +'<div class="summary-item glass"><div class="kpi-top"><span>Оплачено</span>'+icon('bag')+'</div><div class="metric-value">'+paidDeals.length+'</div><div class="metric-note">Входящие: '+incDeals.filter(motoIsWon).length+' · Рассылки: '+coldDeals.filter(motoIsWon).length+'</div></div>'
         +'<div class="summary-item glass highlight"><div class="kpi-top"><span>Поступило оплат</span>'+icon('wallet')+'</div><div class="metric-value">'+money(paidTotal)+'</div><div class="metric-note">ЮKassa и ручные отметки</div></div>'
-        +'<div class="summary-item glass"><div class="kpi-top"><span>Конверсия в оплату</span>'+icon('chart')+'</div><div class="metric-value">'+conv+'%</div><div class="metric-note">От всех клиентских лидов</div></div>'
+        +'<div class="summary-item glass"><div class="kpi-top"><span>Конверсия в оплату</span>'+icon('chart')+'</div><div class="metric-value">'+conv+'%</div><div class="metric-note">По обеим воронкам</div></div>'
       +'</div>'
       +'<div class="analytics-grid">'
-        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">По аккаунтам Instagram</h2><span class="muted small">alena also · sofa also</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Аккаунт</th><th>Лиды</th><th>В работе</th><th>Оплачено</th><th>Выручка</th></tr></thead><tbody>'
-        +MOTO_ACCOUNTS.map(function(a){const ds=all.filter(function(d){return d.account===a.id;}),pd=ds.filter(function(d){return d.paid>0;});return '<tr><td>'+motoIgPill(a.id)+'</td><td>'+ds.length+'</td><td>'+ds.filter(motoActiveDeal).length+'</td><td>'+pd.length+' ('+(ds.length?Math.round(pd.length/ds.length*100):0)+'%)</td><td class="money">'+money(ds.reduce(function(s,d){return s+d.paid;},0))+'</td></tr>';}).join('')
-        +'</tbody></table></div></div>'
-        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">Воронка по 6 этапам</h2><span class="muted small">Текущее распределение</span></div><div class="funnel-chart">'
-        +MOTO_STAGES.map(function(s){const count=all.filter(function(d){return d.stage===s.id;}).length,pct=all.length?Math.round(count/all.length*100):0;return '<div class="funnel-row"><span>'+s.name+'</span><div class="funnel-track"><div class="funnel-fill" style="width:'+pct+'%">'+count+'</div></div><b>'+pct+'%</b></div>';}).join('')
+        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">Воронка «Входящие»</h2><span class="muted small">'+incDeals.length+' сделок</span></div><div class="funnel-chart">'
+        +MOTO_STAGES_BY_PIPELINE.incoming.map(function(s){const count=incDeals.filter(function(d){return d.stage===s.id;}).length,pct=incDeals.length?Math.round(count/incDeals.length*100):0;return '<div class="funnel-row"><span>'+s.name+'</span><div class="funnel-track"><div class="funnel-fill" style="width:'+pct+'%">'+count+'</div></div><b>'+pct+'%</b></div>';}).join('')
+        +'</div></div>'
+        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">Воронка «Холодная (рассылки)»</h2><span class="muted small">'+coldDeals.length+' сделок</span></div><div class="funnel-chart">'
+        +MOTO_STAGES_BY_PIPELINE.cold.map(function(s){const count=coldDeals.filter(function(d){return d.stage===s.id;}).length,pct=coldDeals.length?Math.round(count/coldDeals.length*100):0;return '<div class="funnel-row"><span>'+s.name+'</span><div class="funnel-track"><div class="funnel-fill" style="width:'+pct+'%">'+count+'</div></div><b>'+pct+'%</b></div>';}).join('')
         +'</div></div>'
       +'</div>'
       +'<div class="analytics-grid">'
-        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">По тегам лидов</h2><span class="muted small">Входящий · Подписка · Холодный</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Тег</th><th>Лиды</th><th>Оплачено</th><th>Конверсия</th><th>Выручка</th></tr></thead><tbody>'
-        +motoData().tags.map(function(t){const ds=all.filter(function(d){return (d.tags||[]).includes(t.id);}),pd=ds.filter(function(d){return d.paid>0;});return '<tr><td>'+motoTagBadge(t.id)+'</td><td>'+ds.length+'</td><td>'+pd.length+'</td><td>'+(ds.length?Math.round(pd.length/ds.length*100):0)+'%</td><td class="money">'+money(ds.reduce(function(s,d){return s+d.paid;},0))+'</td></tr>';}).join('')
+        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">По аккаунтам Instagram</h2><span class="muted small">alena also · sofa also</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Аккаунт</th><th>Сделки</th><th>В работе</th><th>Оплачено</th><th>Выручка</th></tr></thead><tbody>'
+        +MOTO_ACCOUNTS.map(function(a){const ds=all.filter(function(d){return d.account===a.id;}),pd=ds.filter(function(d){return d.paid>0;});return '<tr><td>'+motoIgPill(a.id)+'</td><td>'+ds.length+'</td><td>'+ds.filter(motoActiveDeal).length+'</td><td>'+pd.length+' ('+(ds.length?Math.round(pd.length/ds.length*100):0)+'%)</td><td class="money">'+money(ds.reduce(function(s,d){return s+d.paid;},0))+'</td></tr>';}).join('')
         +'</tbody></table></div></div>'
-        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">Причины отвалов</h2><span class="muted small">Воронка МОТО</span></div><div class="reasons">'+(reasons.length?reasons.map(function(r){return '<div><div class="reason-label"><span>'+esc(r.name)+'</span><span>'+r.count+'</span></div><div class="reason-track"><span style="width:'+(r.count/maxReason*100)+'%"></span></div></div>';}).join(''):'<div class="analytics-empty">Отвалов пока нет.</div>')+'</div></div>'
+        +'<div class="glass panel"><div class="panel-head"><h2 class="panel-title">По тегам съёмок и рассылок</h2><span class="muted small">Обе воронки</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Тег</th><th>Сделки</th><th>Оплачено</th><th>Выручка</th></tr></thead><tbody>'
+        +motoData().tags.map(function(t){const ds=all.filter(function(d){return (d.tags||[]).includes(t.id);}),pd=ds.filter(function(d){return d.paid>0;});return '<tr><td>'+motoTagBadge(t.id)+'</td><td>'+ds.length+'</td><td>'+pd.length+'</td><td class="money">'+money(ds.reduce(function(s,d){return s+d.paid;},0))+'</td></tr>';}).join('')
+        +'</tbody></table></div></div>'
       +'</div></section>';
   }
   function exportMotoAnalytics(){
-    const all=motoBusinessDeals(),rows=[['МОТО CRM — аналитика (демо)'],['Всего лидов',all.length],['Оплачено съёмок',all.filter(function(d){return d.paid>0;}).length],['Поступило оплат, ₽',all.reduce(function(s,d){return s+d.paid;},0)],[],['Аккаунт Instagram','Лиды','Оплачено','Выручка, ₽']];
+    const all=motoBusinessDeals(),rows=[['МОТО CRM — аналитика (демо)'],['Всего сделок',all.length],['Оплачено',all.filter(function(d){return d.paid>0;}).length],['Поступило оплат, ₽',all.reduce(function(s,d){return s+d.paid;},0)],[],['Воронка','Сделки','Оплачено','Выручка, ₽']];
+    MOTO_PIPELINES.forEach(function(p){const ds=all.filter(function(d){return d.pipeline===p.id;});rows.push([p.name,ds.length,ds.filter(function(d){return d.paid>0;}).length,ds.reduce(function(s,d){return s+d.paid;},0)]);});
+    rows.push([],['Аккаунт Instagram','Сделки','Оплачено','Выручка, ₽']);
     MOTO_ACCOUNTS.forEach(function(a){const ds=all.filter(function(d){return d.account===a.id;});rows.push([a.handle,ds.length,ds.filter(function(d){return d.paid>0;}).length,ds.reduce(function(s,d){return s+d.paid;},0)]);});
-    rows.push([],['Тег','Лиды','Оплачено','Выручка, ₽']);
+    rows.push([],['Тег','Сделки','Оплачено','Выручка, ₽']);
     motoData().tags.forEach(function(t){const ds=all.filter(function(d){return (d.tags||[]).includes(t.id);});rows.push([t.name,ds.length,ds.filter(function(d){return d.paid>0;}).length,ds.reduce(function(s,d){return s+d.paid;},0)]);});
     const csv='\ufeff'+rows.map(function(row){return row.map(function(v){let text=String(v);if(/^[=+@\-\t\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';}).join(';');}).join('\r\n');
     downloadFile('MOTO-analytics-demo.csv',csv,'text/csv;charset=utf-8');toast('Отчёт МОТО выгружен в CSV');
@@ -1458,15 +1666,14 @@
 
   function renderMotoSettings(){
     return '<section class="screen">'
-      +titleBlock('МОТО · НАСТРОЙКИ ПРОСТРАНСТВА','Настройки МОТО','2 аккаунта Instagram Direct, магазины ЮKassa, теги лидов и роли команды.','')
+      +titleBlock('МОТО · НАСТРОЙКИ ПРОСТРАНСТВА','Настройки МОТО','2 аккаунта Instagram Direct, правила автосоздания / API, магазины ЮKassa и теги съёмок.','')
       +'<div class="settings-grid">'
-        +'<div class="glass panel"><h2 class="panel-title">Instagram Direct (2 аккаунта)</h2><p class="page-description">Заявки и переписки девочек в едином окне МОТО с ответом от нужного аккаунта.</p><div class="settings-list">'+MOTO_ACCOUNTS.map(function(a){return '<div class="setting-line"><span class="settings-account">'+icon('instagram')+'<span>'+esc(a.name)+' ('+esc(a.handle)+')<small>Владелица: '+esc(a.owner)+' · ЮKassa по умолчанию: '+esc(motoIssuer(a.issuer).short)+'</small></span></span><span class="status-pending">Макет · Zernio/Meta</span></div>';}).join('')+'</div><p class="hint">'+icon('info')+'<span>Для боевого подключения оба аккаунта должны быть в статусе Business/Creator и привязаны к Meta/Zernio. Действует правило окна 24 часа (до 7 дней с тегом HUMAN_AGENT).</span></p></div>'
-        +'<div class="glass panel"><h2 class="panel-title">ЮKassa (как в ALSO CRM)</h2><p class="page-description">Выпуск разовых ссылок из карточки лида и постоянных ссылок с чеками 54-ФЗ.</p><div class="settings-list">'+MOTO_ISSUERS.map(function(i){return '<div class="setting-line"><span>'+esc(i.name)+'<small>Чеки 54-ФЗ · вебхук автообновления статуса</small></span><span class="badge badge-green">Схема готова</span></div>';}).join('')+'</div><p class="hint">'+icon('info')+'<span>В рабочей CRM переиспользуются уже подключённые магазины ЮKassa без повторной интеграции.</span></p></div>'
-        +'<div class="glass panel"><h2 class="panel-title">Теги лидов МОТО</h2><p class="page-description">Используются для сегментации на доске, в чатах и аналитике.</p><div class="tag-list" style="margin:14px 0">'+motoData().tags.map(function(t){return motoTagBadge(t.id);}).join('')+'</div><form class="tag-inline-form" id="moto-settings-tag-form"><input name="tagName" maxlength="32" placeholder="Добавить новый тег…" required><button type="submit" class="btn btn-primary btn-small">Добавить</button></form></div>'
-        +'<div class="glass panel"><h2 class="panel-title">Роли и демо-данные</h2><div class="role-buttons"><button type="button" class="btn btn-glass '+(data.role==='owner'?'selected':'')+'" data-role="owner">'+icon('chart')+' Руководитель</button><button type="button" class="btn btn-glass '+(data.role==='manager'?'selected':'')+'" data-role="manager">'+icon('users')+' Менеджер</button></div><div class="pill-note" style="margin:18px 0">Изменения в ALSO и МОТО сохраняются локально в браузере.</div><button type="button" class="btn btn-glass" data-action="reset-confirm">'+icon('refresh')+' Сбросить изменения</button></div>'
+        +'<div class="glass panel"><h2 class="panel-title">Instagram Direct (2 аккаунта)</h2><p class="page-description">Входящие и исходящие рассылки с аккаунтов девочек в одном окне.</p><div class="settings-list">'+MOTO_ACCOUNTS.map(function(a){return '<div class="setting-line"><span class="settings-account">'+icon('instagram')+'<span>'+esc(a.name)+' ('+esc(a.handle)+')<small>Владелица: '+esc(a.owner)+' · ЮKassa по умолчанию: '+esc(motoIssuer(a.issuer).short)+'</small></span></span><span class="status-pending">Макет · Zernio/Meta</span></div>';}).join('')+'</div><p class="hint">'+icon('info')+'<span>Оба аккаунта должны быть Business/Creator. Входящие создают сделку в «Входящих», исходящие по ключевому слову / API — в «Холодной (рассылки)».</span></p></div>'
+        +'<div class="glass panel"><h2 class="panel-title">Автосоздание по ключевому слову и API</h2><p class="page-description">Активных правил: '+(motoData().rules||[]).filter(function(r){return r.active;}).length+'. Поддерживается вебхук рассылки и внутренний API <code>POST /api/moto/outreach/</code>.</p><div class="inline-actions" style="margin:14px 0"><button type="button" class="btn btn-primary btn-small" data-action="moto-rules">'+icon('spark')+' Настроить правила / API</button><button type="button" class="btn btn-glass btn-small" data-action="moto-outreach">'+icon('send')+' Тест рассылки</button></div><p class="hint">'+icon('info')+'<span>Для холодной рассылки вручную из приложения Instagram нужна проверка доставки события message_echoes (message.sent) на живом аккаунте. Через внутренний API CRM создание сделок работает мгновенно и на 100% надёжно.</span></p></div>'
+        +'<div class="glass panel"><h2 class="panel-title">ЮKassa (как в ALSO CRM)</h2><p class="page-description">Выпуск разовых ссылок из сделки и постоянных ссылок с чеками 54-ФЗ.</p><div class="settings-list">'+MOTO_ISSUERS.map(function(i){return '<div class="setting-line"><span>'+esc(i.name)+'<small>Чеки 54-ФЗ · вебхук автообновления статуса</small></span><span class="badge badge-green">Схема готова</span></div>';}).join('')+'</div></div>'
+        +'<div class="glass panel"><h2 class="panel-title">Теги съёмок и кампаний · Роли</h2><div class="tag-list" style="margin:10px 0 14px">'+motoData().tags.map(function(t){return motoTagBadge(t.id);}).join('')+'</div><form class="tag-inline-form" id="moto-settings-tag-form" style="margin-bottom:16px"><input name="tagName" maxlength="32" placeholder="Добавить новый тег…" required><button type="submit" class="btn btn-primary btn-small">Добавить</button></form><div class="role-buttons"><button type="button" class="btn btn-glass '+(data.role==='owner'?'selected':'')+'" data-role="owner">'+icon('chart')+' Руководитель</button><button type="button" class="btn btn-glass '+(data.role==='manager'?'selected':'')+'" data-role="manager">'+icon('users')+' Менеджер</button></div><button type="button" class="btn btn-glass" style="margin-top:14px" data-action="reset-confirm">'+icon('refresh')+' Сбросить изменения</button></div>'
       +'</div></section>';
   }
-
 
   const DESIGNS=[
     {id:'classic',index:'00',name:'Бордовый',short:'Бордовый',description:'Первый вариант. Бордо и мягкий розовый.',colors:['#6d233e','#f2e9ed','#b86a86'],meta:'#52182d'},
