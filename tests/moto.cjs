@@ -55,15 +55,18 @@ equal(a.run("matchMotoRule('outgoing', 'Всем привет, приглаша�
 const beforeCold = a.run("motoBusinessDeals().filter(d=>d.pipeline==='cold'&&d.stage==='sent').length");
 a.run("runMotoOutreach({account:'alena_also', count:5, text:'Всем привет! Приглашаю вас на нашу вечеринку в честь Нового года', tag:'ny_party'})");
 equal(a.run("motoBusinessDeals().filter(d=>d.pipeline==='cold'&&d.stage==='sent').length"), beforeCold + 5);
-// 7. YooKassa link moves incoming deal to invoice and simulated payment moves to won.
+// 7. YooKassa link strictly pins ИП Боброва, moves incoming deal to invoice, and payment moves to won.
 a.run(`
   const d = motoDeal(103);
   const link = createMotoYooKassaLink(d, {
-    amount: 21000, issuer: 'khromova', receiptContact: 'diana.demo@example.com',
+    amount: 21000, issuer: 'bobrova', receiptContact: 'diana.demo@example.com',
     note: 'Предоплата 50%', sendToChat: true, moveStage: true
   });
   globalThis.linkInc = link.id;
+  globalThis.linkIssuer = link.issuer;
 `);
+equal(a.run("linkIssuer"), 'bobrova');
+equal(a.json("MOTO_ISSUERS.map(i=>i.id)"), ['bobrova']);
 equal(a.run("motoDeal(103).stage"), 'invoice');
 a.run("afterMutation=function(){};toast=function(){};simulateMotoYooKassaPay(linkInc)");
 equal(a.run("motoDeal(103).stage"), 'won');
@@ -72,4 +75,7 @@ equal(a.run("motoDeal(103).paid"), 21000);
 a.run("simulateMotoYooKassaPay('yk-demo-205')");
 equal(a.run("motoDeal(205).stage"), 'paid');
 equal(a.run("motoDeal(205).paid"), 15000);
-console.log(`PASS: ${checks} МОТО v2 checks (2 funnels, shooting tags, keyword rules, outreach batch, YooKassa).`);
+// 9. AI suggestion applies tag to deal 102.
+a.run("applyMotoAISuggestion(102)");
+equal(a.run("motoDeal(102).tags.includes('reels')"), true);
+console.log(`PASS: ${checks} МОТО v3 checks (2 funnels, tariffs, AI, РОП settings, ИП Боброва YooKassa).`);
